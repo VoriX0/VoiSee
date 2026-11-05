@@ -42,7 +42,7 @@ internal static class VirtualCableEndpointPolicy
 
         if (IsAny(name, "CABLE Input", InternalName))
         {
-            return new(VirtualCableEndpointKind.InternalRender, InternalName, HideAfterRename: true);
+            return new(VirtualCableEndpointKind.InternalRender, InternalName, HideAfterRename: false);
         }
 
         if (IsAny(name, "CABLE In 16ch", "CABLE In 16 Ch", MultichannelName))

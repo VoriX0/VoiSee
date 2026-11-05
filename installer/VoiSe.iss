@@ -3,7 +3,7 @@
 
 #define MyAppName "VoiSee"
 #ifndef MyAppVersion
-#define MyAppVersion "15.1.2"
+#define MyAppVersion "15.1.3"
 #endif
 #define MyAppPublisher "VoriX"
 #define MyAppURL "https://github.com/VoriX0/VoiSe"
@@ -65,7 +65,7 @@ english.LaunchApp=Launch VoiSee
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:Shortcuts}"
 #ifdef VBCABLE_BUNDLED
-Name: "installvbcable"; Description: "{cm:InstallBridge}"; GroupDescription: "{cm:BridgeGroup}"; Check: VBCableTaskAvailable
+Name: "installvbcable"; Description: "{cm:InstallBridge}"; GroupDescription: "{cm:BridgeGroup}"
 #endif
 
 #include "obsolete-desktop-files.iss"
@@ -80,6 +80,7 @@ Name: "{autodesktop}\VoiSee"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{a
 [Run]
 #ifdef VBCABLE_BUNDLED
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-configure-vb-cable ""{code:GetVBCableInstaller}"""; WorkingDir: "{app}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: ShouldInstallVBCable
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure-vb-cable"; WorkingDir: "{app}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: ShouldConfigureExistingVBCable
 #endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchVoiSeePostInstall
 
@@ -130,11 +131,6 @@ function InitializeSetup(): Boolean;
 begin
   VBCableWasInstalled := IsVBCableInstalled();
   Result := True;
-end;
-
-function VBCableTaskAvailable(): Boolean;
-begin
-  Result := not VBCableWasInstalled;
 end;
 
 function IsPreviousVoiSeeInstall(): Boolean;
@@ -202,6 +198,11 @@ end;
 function ShouldInstallVBCable(): Boolean;
 begin
   Result := (not VBCableWasInstalled) and VBCableInstallerExists();
+end;
+
+function ShouldConfigureExistingVBCable(): Boolean;
+begin
+  Result := VBCableWasInstalled;
 end;
 
 function ShouldLaunchVoiSeePostInstall(): Boolean;

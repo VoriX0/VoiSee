@@ -94,7 +94,7 @@ internal static class SessionRegressionTests
             var normal = VirtualCableEndpointPolicy.Plan(false, VirtualCableEndpointPolicy.InterfaceName, "CABLE Input");
             var wide = VirtualCableEndpointPolicy.Plan(false, VirtualCableEndpointPolicy.InterfaceName, "CABLE In 16 Ch");
             var microphone = VirtualCableEndpointPolicy.Plan(true, VirtualCableEndpointPolicy.InterfaceName, "CABLE Output");
-            Check(normal == new VirtualCableEndpointPlan(VirtualCableEndpointKind.InternalRender, "VoiSee Internal", true), "Normal render naming");
+            Check(normal == new VirtualCableEndpointPlan(VirtualCableEndpointKind.InternalRender, "VoiSee Internal", false), "Normal render naming");
             Check(wide == new VirtualCableEndpointPlan(VirtualCableEndpointKind.UnusedMultichannelRender, "VoiSee Internal 16ch", true), "16-channel naming");
             Check(microphone == new VirtualCableEndpointPlan(VirtualCableEndpointKind.PublicMicrophone, "VoiSee Mic", false), "Microphone naming");
             Check(VirtualCableEndpointPolicy.Plan(false, "Another adapter", "CABLE Input") is null, "Foreign endpoint changed");

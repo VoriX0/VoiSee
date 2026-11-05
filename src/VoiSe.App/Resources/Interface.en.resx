@@ -754,10 +754,10 @@ This will remove the .voiseetheme.xaml file from the VoiSee themes folder.</valu
     <value>VB-CABLE is installed but is not configured for VoiSee yet</value>
   </data>
   <data xml:space="preserve" name="Select_VoiSee_Mic_in_voice_apps_15_1_1">
-    <value>Select VoiSee Mic in Discord, Telegram, OBS, and games. VoiSee uses its hidden internal output automatically.</value>
+    <value>Select VoiSee Mic in Discord, Telegram, OBS, and games. VoiSee uses the VoiSee Internal service output automatically.</value>
   </data>
   <data xml:space="preserve" name="Configure_VB_CABLE_as_VoiSee_Mic_15_1_1">
-    <value>Rename the microphone to VoiSee Mic and hide the internal outputs. The original signed VB-CABLE driver is not modified.</value>
+    <value>Rename the microphone to VoiSee Mic and hide the unused 16-channel output. The original signed VB-CABLE driver is not modified.</value>
   </data>
   <data xml:space="preserve" name="Intensity_a6d01dcf">
     <value>Intensity</value>
