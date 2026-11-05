@@ -3,7 +3,7 @@
 
 #define MyAppName "VoiSee"
 #ifndef MyAppVersion
-#define MyAppVersion "15.1.1"
+#define MyAppVersion "15.1.2"
 #endif
 #define MyAppPublisher "VoriX"
 #define MyAppURL "https://github.com/VoriX0/VoiSe"

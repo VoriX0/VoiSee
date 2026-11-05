@@ -9,6 +9,7 @@ internal sealed record VirtualCableConfigurationResult(
     bool MicrophoneFound,
     bool InternalRenderNamed,
     bool MicrophoneNamed,
+    bool InternalRenderHidden,
     bool MultichannelFound,
     bool MultichannelHidden,
     int RenamedCount,
@@ -16,17 +17,20 @@ internal sealed record VirtualCableConfigurationResult(
 {
     public bool RequiredEndpointsReady => InternalRenderFound && MicrophoneFound;
     public bool RequiredEndpointsNamed => InternalRenderNamed && MicrophoneNamed;
-    public bool FullyConfigured => RequiredEndpointsNamed && (!MultichannelFound || MultichannelHidden);
+    public bool FullyConfigured => RequiredEndpointsNamed
+        && InternalRenderHidden
+        && (!MultichannelFound || MultichannelHidden);
 }
 
 /// <summary>
-/// Applies user-facing names to the unchanged, signed VB-CABLE endpoints. Only
-/// the unused 16-channel render pin is hidden; the render pin used by VoiSee
-/// remains active. Failures are reported and never make the working cable fatal.
+/// Applies user-facing names to the unchanged, signed VB-CABLE endpoints. Both
+/// render pins are hidden from Windows pickers while retaining their Active bit,
+/// so VoiSee can keep opening its internal route by ID. Failures are non-fatal.
 /// </summary>
 internal static class VirtualCableEndpointManager
 {
     private const short VtLpwstr = 31;
+    private const int HiddenEndpointFlag = 0x10000000;
     private static readonly PropertyKey DeviceDescription = new(
         new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 2);
     private static readonly PropertyKey InterfaceFriendlyName = new(
@@ -66,7 +70,7 @@ internal static class VirtualCableEndpointManager
                             continue;
                         }
 
-                        if (plan.Kind == VirtualCableEndpointKind.UnusedMultichannelRender)
+                        if (plan.HideAfterRename)
                         {
                             var visibilityHr = SetEndpointVisibility(device.ID, visible: true);
                             if (visibilityHr < 0)
@@ -100,6 +104,7 @@ internal static class VirtualCableEndpointManager
         var microphoneFound = false;
         var internalNamed = false;
         var microphoneNamed = false;
+        var internalHidden = false;
         var multichannelFound = false;
         var multichannelHidden = false;
         var renamed = 0;
@@ -109,17 +114,22 @@ internal static class VirtualCableEndpointManager
         ProcessFlow(DataFlow.Render, capture: false);
         ProcessFlow(DataFlow.Capture, capture: true);
 
-        return new(internalFound, microphoneFound, internalNamed, microphoneNamed,
+        return new(internalFound, microphoneFound, internalNamed, microphoneNamed, internalHidden,
             multichannelFound, multichannelHidden, renamed, warnings);
 
         void ProcessFlow(DataFlow flow, bool capture)
         {
-            foreach (var device in enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active))
+            foreach (var device in enumerator.EnumerateAudioEndPoints(flow, DeviceState.All))
             {
                 using (device)
                 {
                     try
                     {
+                        if (!IsActive(device.State))
+                        {
+                            continue;
+                        }
+
                         var properties = device.Properties;
                         if (!properties.Contains(InterfaceFriendlyName) || !properties.Contains(DeviceDescription))
                         {
@@ -139,6 +149,7 @@ internal static class VirtualCableEndpointManager
                             case VirtualCableEndpointKind.InternalRender:
                                 internalFound = true;
                                 internalNamed |= string.Equals(description, plan.TargetName, StringComparison.Ordinal);
+                                internalHidden |= IsHidden(device.State);
                                 break;
                             case VirtualCableEndpointKind.PublicMicrophone:
                                 microphoneFound = true;
@@ -146,6 +157,7 @@ internal static class VirtualCableEndpointManager
                                 break;
                             case VirtualCableEndpointKind.UnusedMultichannelRender:
                                 multichannelFound = true;
+                                multichannelHidden |= IsHidden(device.State);
                                 break;
                         }
 
@@ -169,12 +181,19 @@ internal static class VirtualCableEndpointManager
                             }
                         }
 
-                        if (plan.HideAfterRename)
+                        if (plan.HideAfterRename && !IsHidden(device.State))
                         {
                             var hr = SetEndpointVisibility(device.ID, visible: false);
                             if (hr >= 0)
                             {
-                                multichannelHidden = true;
+                                if (plan.Kind == VirtualCableEndpointKind.InternalRender)
+                                {
+                                    internalHidden = true;
+                                }
+                                else if (plan.Kind == VirtualCableEndpointKind.UnusedMultichannelRender)
+                                {
+                                    multichannelHidden = true;
+                                }
                             }
                             else
                             {
@@ -190,6 +209,10 @@ internal static class VirtualCableEndpointManager
             }
         }
     }
+
+    private static bool IsActive(DeviceState state) => ((int)state & (int)DeviceState.Active) != 0;
+
+    private static bool IsHidden(DeviceState state) => ((int)state & HiddenEndpointFlag) != 0;
 
     private static void SetString(PropertyStore properties, PropertyKey key, string value)
     {

@@ -15,10 +15,16 @@ public sealed class AudioDeviceCatalog : IDisposable
         // A fresh COM enumerator/snapshot per refresh; no device objects survive in the UI list.
         using var enumerator = new MMDeviceEnumerator();
         var result = new List<AudioDeviceInfo>();
-        foreach (var endpoint in enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active))
+        // VoiSee-managed VB-CABLE endpoints stay active but carry Windows' hidden
+        // policy flag. Enumerating all states and filtering the Active bit keeps
+        // the internal route available without showing it in Windows sound pickers.
+        foreach (var endpoint in enumerator.EnumerateAudioEndPoints(flow, DeviceState.All))
         {
             using (endpoint)
+            {
+                if (((int)endpoint.State & (int)DeviceState.Active) == 0) continue;
                 result.Add(new AudioDeviceInfo(endpoint.ID, endpoint.FriendlyName, flow.ToString(), endpoint.State.ToString()));
+            }
         }
         return result.OrderBy(d => d.FriendlyName, StringComparer.OrdinalIgnoreCase).ToArray();
     }
