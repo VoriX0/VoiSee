@@ -11,8 +11,12 @@ public static class AudioDeviceSelectionPolicy
     public static bool IsVirtualCable(AudioDeviceInfo? device)
     {
         var name = device?.FriendlyName;
-        return !string.IsNullOrWhiteSpace(name) &&
+        return !string.IsNullOrWhiteSpace(name)
+            && !name.Contains("16ch", StringComparison.OrdinalIgnoreCase)
+            && !name.Contains("16 Ch", StringComparison.OrdinalIgnoreCase)
+            &&
             (name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("VoiSee Internal", StringComparison.OrdinalIgnoreCase)
             || name.Contains("VB-CABLE", StringComparison.OrdinalIgnoreCase)
             || name.Contains("VB Audio", StringComparison.OrdinalIgnoreCase)
             || name.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase));

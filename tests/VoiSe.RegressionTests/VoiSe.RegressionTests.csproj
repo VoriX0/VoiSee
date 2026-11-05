@@ -22,6 +22,7 @@
     <Compile Include="../../src/VoiSe.App/UiText.cs" Link="UiText.cs" />
     <Compile Include="../../src/VoiSe.App/VoiSeUserSettings.cs" Link="VoiSeUserSettings.cs" />
     <Compile Include="../../src/VoiSe.App/MediaBridgeProfile.cs" Link="MediaBridgeProfile.cs" />
+    <Compile Include="../../src/VoiSe.App/VirtualCableEndpointPolicy.cs" Link="VirtualCableEndpointPolicy.cs" />
     <Compile Include="../../src/VoiSe.App/SceneModels.cs" Link="SceneModels.cs" />
     <EmbeddedResource Include="../../src/VoiSe.App/Resources/Interface.resx" LogicalName="VoiSe.App.Resources.Interface.resources" />
     <EmbeddedResource Include="../../src/VoiSe.App/Resources/Interface.en.resx" LogicalName="VoiSe.App.Resources.Interface.en.resources" />

@@ -1098,6 +1098,9 @@ public sealed partial class MainWindow : Window
     {
         var virtualOutput = VirtualOutputComboBox?.SelectedItem as AudioDeviceInfo;
         var hasCable = IsLikelyVBCableDevice(virtualOutput);
+        var cableConfiguration = TryInspectVirtualCable();
+        var hasVoiSeeNames = cableConfiguration?.RequiredEndpointsNamed == true;
+        var isFullyConfigured = cableConfiguration?.FullyConfigured == true;
 
         if (VBCableNoticeBorder is not null)
         {
@@ -1109,22 +1112,29 @@ public sealed partial class MainWindow : Window
 
         if (VBCableStatusTextBlock is not null)
         {
-            VBCableStatusTextBlock.Text = hasCable
-                ? UiText.L("VB_CABLE_is_working_normally_b6e629ab")
+            VBCableStatusTextBlock.Text = hasVoiSeeNames
+                ? UiText.L("VoiSee_Mic_is_ready_15_1_1")
+                : hasCable
+                ? UiText.L("VB_CABLE_needs_VoiSee_names_15_1_1")
                 : UiText.L("VB_CABLE_is_not_installed_63685107");
         }
 
         if (VBCableBridgeInfoTextBlock is not null)
         {
-            VBCableBridgeInfoTextBlock.Text = hasCable
-                ? UiText.L("Use_the_VB_CABLE_virtual_microphone_in_Discord_eba54e53")
+            VBCableBridgeInfoTextBlock.Text = hasVoiSeeNames
+                ? UiText.L("Select_VoiSee_Mic_in_voice_apps_15_1_1")
+                : hasCable
+                ? UiText.L("Configure_VB_CABLE_as_VoiSee_Mic_15_1_1")
                 : UiText.L("Install_VB_CABLE_to_create_the_virtual_microph_537b5cd9");
         }
 
         if (InstallVBCableButton is not null)
         {
-            InstallVBCableButton.IsEnabled = !hasCable;
-            InstallVBCableButton.Visibility = hasCable ? Visibility.Collapsed : Visibility.Visible;
+            InstallVBCableButton.IsEnabled = true;
+            InstallVBCableButton.Visibility = isFullyConfigured ? Visibility.Collapsed : Visibility.Visible;
+            InstallVBCableButton.Content = hasCable
+                ? UiText.L("Configure_VoiSee_Mic_15_1_1")
+                : UiText.L("Install_VB_CABLE_d1b4a704");
         }
 
         if (StartEngineButton is not null)
@@ -1144,31 +1154,79 @@ public sealed partial class MainWindow : Window
         RefreshAdvancedSettingsStatus();
     }
 
-    private void OnInstallVBCableClick(object sender, RoutedEventArgs e)
+    private static VirtualCableConfigurationResult? TryInspectVirtualCable()
     {
         try
         {
-            var installerPath = PrepareBundledVBCableInstaller();
-            if (installerPath is null)
-            {
-                AppendLog("Bundled VB-CABLE installer was not found. Opening VB-CABLE download page.");
-                Process.Start(new ProcessStartInfo(VBCableDownloadUrl) { UseShellExecute = true });
-                return;
-            }
-
-            AppendLog($"Starting VB-CABLE installer from full package folder: {installerPath}");
-            Process.Start(new ProcessStartInfo(installerPath)
-            {
-                UseShellExecute = true,
-                Verb = "runas",
-                WorkingDirectory = Path.GetDirectoryName(installerPath) ?? AppContext.BaseDirectory
-            });
-
-            AppendLog("After VB-CABLE installation, restart Windows or click Refresh Devices if the device appears without reboot.");
+            return VirtualCableEndpointManager.Inspect();
         }
         catch (Exception ex)
         {
-            AppendLog($"VB-CABLE installer start error: {ex.Message}");
+            StartupLog.Write("VB-CABLE inspection failed: " + ex);
+            return null;
+        }
+    }
+
+    private async void OnInstallVBCableClick(object sender, RoutedEventArgs e)
+    {
+        var button = sender as Button;
+        try
+        {
+            if (button is not null)
+            {
+                button.IsEnabled = false;
+            }
+
+            ProcessStartInfo startInfo;
+            if (IsVBCableReady())
+            {
+                AppendLog("Configuring VB-CABLE endpoints as VoiSee Mic and VoiSee Internal...");
+                startInfo = VirtualCableCommand.CreateConfigureStartInfo();
+            }
+            else
+            {
+                var installerPath = PrepareBundledVBCableInstaller();
+                if (installerPath is null)
+                {
+                    AppendLog("Bundled VB-CABLE installer was not found. Opening VB-CABLE download page.");
+                    Process.Start(new ProcessStartInfo(VBCableDownloadUrl) { UseShellExecute = true });
+                    return;
+                }
+
+                AppendLog($"Starting VB-CABLE installation and VoiSee Mic configuration: {installerPath}");
+                startInfo = VirtualCableCommand.CreateInstallStartInfo(installerPath);
+            }
+
+            using var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                AppendLog("VB-CABLE configuration process could not be started.");
+                return;
+            }
+
+            await process.WaitForExitAsync();
+            AppendLog($"VoiSee Mic configuration finished with code {process.ExitCode}.");
+            RefreshDevices();
+
+            if (process.ExitCode == 3)
+            {
+                AppendLog("VB-CABLE requested a Windows restart. Restart, then use Configure VoiSee Mic.");
+            }
+            else if (process.ExitCode == 4)
+            {
+                AppendLog("VoiSee Mic is configured, but the optional 16-channel endpoint could not be hidden.");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppendLog($"VB-CABLE installation/configuration error: {ex.Message}");
+        }
+        finally
+        {
+            if (button is not null)
+            {
+                button.IsEnabled = true;
+            }
         }
     }
 

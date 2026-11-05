@@ -744,6 +744,21 @@
   <data xml:space="preserve" name="Install_VB_CABLE_to_create_the_virtual_microph_537b5cd9">
     <value>Установите VB-CABLE для виртуального микрофона. Если CABLE Input не появился, перезапустите Windows, затем нажмите «Обновить устройства».</value>
   </data>
+  <data xml:space="preserve" name="Configure_VoiSee_Mic_15_1_1">
+    <value>Настроить VoiSee Mic</value>
+  </data>
+  <data xml:space="preserve" name="VoiSee_Mic_is_ready_15_1_1">
+    <value>VoiSee Mic готов</value>
+  </data>
+  <data xml:space="preserve" name="VB_CABLE_needs_VoiSee_names_15_1_1">
+    <value>VB-CABLE установлен, но ещё не настроен для VoiSee</value>
+  </data>
+  <data xml:space="preserve" name="Select_VoiSee_Mic_in_voice_apps_15_1_1">
+    <value>В Discord, Telegram, OBS и играх выберите микрофон VoiSee Mic. Служебный выход VoiSee Internal используется автоматически.</value>
+  </data>
+  <data xml:space="preserve" name="Configure_VB_CABLE_as_VoiSee_Mic_15_1_1">
+    <value>Переименуйте микрофон в VoiSee Mic и скройте неиспользуемый 16-канальный выход. Исходный подписанный драйвер VB-CABLE не изменяется.</value>
+  </data>
   <data xml:space="preserve" name="Intensity_a6d01dcf">
     <value>Интенсивность</value>
   </data>

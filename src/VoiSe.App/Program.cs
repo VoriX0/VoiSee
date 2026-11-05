@@ -18,6 +18,13 @@ public static class Program
         try
         {
             StartupLog.Write("Program.Main started.");
+            if (VirtualCableCommand.TryRun(args, out var commandExitCode))
+            {
+                Environment.ExitCode = commandExitCode;
+                StartupLog.Write($"Virtual cable command finished with exit code {commandExitCode}.");
+                return;
+            }
+
             StartInBackground = args.Any(argument =>
                 string.Equals(argument, "--background", StringComparison.OrdinalIgnoreCase));
 
