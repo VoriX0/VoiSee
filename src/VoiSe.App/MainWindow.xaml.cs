@@ -7274,6 +7274,7 @@ public sealed partial class MainWindow : Window
         row.Children.Add(iconHost);
 
         var titleStack = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
+        ToolTipService.SetToolTip(titleStack, GetEffectDisplayName(effectKey) + "\n" + GetEffectParameterLabel(effectKey));
         titleStack.Children.Add(new TextBlock
         {
             Text = GetEffectDisplayName(effectKey),
@@ -7857,6 +7858,7 @@ public sealed partial class MainWindow : Window
         row.Children.Add(iconHost);
 
         var textStack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        ToolTipService.SetToolTip(textStack, GetEffectDisplayName(effectKey) + "\n" + GetEffectLibraryDescription(effectKey));
         textStack.Children.Add(new TextBlock
         {
             Text = GetEffectDisplayName(effectKey),
@@ -7872,6 +7874,17 @@ public sealed partial class MainWindow : Window
             TextTrimming = TextTrimming.CharacterEllipsis
         });
         Grid.SetColumn(textStack, 2);
+        // Reveal long translations on demand without continuous animation work.
+        textStack.PointerEntered += (_, _) =>
+        {
+            foreach (var child in textStack.Children.OfType<TextBlock>())
+                child.TextWrapping = TextWrapping.Wrap;
+        };
+        textStack.PointerExited += (_, _) =>
+        {
+            foreach (var child in textStack.Children.OfType<TextBlock>())
+                child.TextWrapping = TextWrapping.NoWrap;
+        };
         row.Children.Add(textStack);
 
         var addButton = new Button

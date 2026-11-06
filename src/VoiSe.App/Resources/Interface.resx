@@ -55,13 +55,13 @@
     <value>100 МАКС.</value>
   </data>
   <data xml:space="preserve" name="10_31_cd21f5a7">
-    <value>Подробная настройка · 10 / 31 частота</value>
+    <value>Точная настройка · 10 / 31 полоса</value>
   </data>
   <data xml:space="preserve" name="12_12_dB_0a8d278a">
     <value> · −12 … +12 дБ</value>
   </data>
   <data xml:space="preserve" name="16_049e4cce">
-    <value>Добавить точку (до 16)</value>
+    <value>Добавить точку</value>
   </data>
   <data xml:space="preserve" name="A_new_theme_is_an_exact_editable_copy_of_Defau_6cf87ebe">
     <value>Новая тема — редактируемая копия стандартной тёмной темы. Сохраняйте имена x:Key. Цвета, кисти, состояния элементов, размеры панелей и градиенты можно менять прямо в XAML.</value>
@@ -827,10 +827,10 @@
     <value>Мегафон</value>
   </data>
   <data xml:space="preserve" name="Metallic_carrier_modulation_f0fee01a">
-    <value>Металлическая кольцевая модуляция</value>
+    <value>Придаёт голосу металлический оттенок</value>
   </data>
   <data xml:space="preserve" name="Metallic_carrier_with_digital_articulation_343a5427">
-    <value>Металлический голос с цифровой артикуляцией</value>
+    <value>Роботизированный голос</value>
   </data>
   <data xml:space="preserve" name="Mic_1f0ebc69">
     <value>Микрофон</value>
@@ -849,7 +849,7 @@
     <value>Звук отсутствует в библиотеке</value>
   </data>
   <data xml:space="preserve" name="Mix_dce6eb44">
-    <value>Смешивание</value>
+    <value>Доля эффекта</value>
   </data>
   <data xml:space="preserve" name="Monitor_Device_0_00f9e239">
     <value>Наушники: {0}
@@ -946,7 +946,7 @@
     <value>Здесь можно удалить только темы из папки тем VoiSee.</value>
   </data>
   <data xml:space="preserve" name="Open_Advanced_Settings_b02140ad">
-    <value>Открыть дополнительные настройки</value>
+    <value>Дополнительно</value>
   </data>
   <data xml:space="preserve" name="Open_File_Explorer_d43973e5">
     <value>Открыть Проводник</value>
@@ -1003,10 +1003,10 @@
     <value>Воспроизведение / пауза</value>
   </data>
   <data xml:space="preserve" name="Play_from_the_beginning_with_the_current_Sound_f0125ca3">
-    <value>Воспроизвести с начала с текущей громкостью звуковой панели в наушниках</value>
+    <value>Прослушать с начала в наушниках</value>
   </data>
   <data xml:space="preserve" name="Play_only_the_selected_fragment_from_its_begin_c79dda9a">
-    <value>Прослушать выделенный фрагмент с текущей громкостью звуковой панели в наушниках</value>
+    <value>Прослушать выделение в наушниках</value>
   </data>
   <data xml:space="preserve" name="Play_pause_looped_sound_f1afd37c">
     <value>Воспроизведение / пауза зацикленного звука</value>
@@ -1073,7 +1073,7 @@
     <value>Пресет при удержании</value>
   </data>
   <data xml:space="preserve" name="Q_4dac6b88">
-    <value>Охват частот, Q</value>
+    <value>Ширина, Q</value>
   </data>
   <data xml:space="preserve" name="Radio_2a7dfeb2">
     <value>Радио</value>
