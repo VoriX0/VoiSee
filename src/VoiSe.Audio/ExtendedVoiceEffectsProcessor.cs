@@ -1,0 +1,343 @@
+using System.Threading;
+
+namespace VoiSe.Audio;
+
+/// <summary>
+/// Scalable DSP bank for effects added after the original fixed VoiSee schema.
+/// Settings are snapshotted once per audio block and processing allocates no memory.
+/// </summary>
+internal sealed class ExtendedVoiceEffectsProcessor
+{
+    private const int SampleRate = 48_000;
+    private const int Channels = 2;
+    private const int ReverseFrames = 480;
+    private float[] _amounts = new float[Enum.GetValues<VoiceEffectKind>().Length];
+
+    private readonly float[] _telephoneLow = new float[Channels];
+    private readonly float[] _telephoneBand = new float[Channels];
+    private readonly float[] _underwaterLow = new float[Channels];
+    private readonly float[] _whisperEnvelope = new float[Channels];
+    private readonly float[] _whisperPrevious = new float[Channels];
+    private readonly float[] _nasalLow = new float[Channels];
+    private readonly float[] _nasalBand = new float[Channels];
+    private readonly float[][] _hollowBuffer = CreateBuffers(512);
+    private readonly int[] _hollowIndex = new int[Channels];
+    private readonly float[] _octaverPrevious = new float[Channels];
+    private readonly float[] _octaverPolarity = { 1, 1 };
+    private readonly float[][] _harmonizerBuffer = CreateBuffers(4096);
+    private readonly int[] _harmonizerIndex = new int[Channels];
+    private double _harmonizerPhase;
+    private readonly float[][] _ensembleBuffer = CreateBuffers(4096);
+    private readonly int[] _ensembleIndex = new int[Channels];
+    private double _ensemblePhase;
+    private readonly float[][] _spaceBuffer = CreateBuffers(8192);
+    private readonly int[] _spaceIndex = new int[Channels];
+    private double _spacePhase;
+    private readonly float[][] _caveBuffer = CreateBuffers(24_000);
+    private readonly int[] _caveIndex = new int[Channels];
+    private float[][] _reverseWrite = CreateBuffers(ReverseFrames);
+    private float[][] _reverseRead = CreateBuffers(ReverseFrames);
+    private readonly int[] _reverseIndex = new int[Channels];
+    private readonly float[][] _granularBuffer = CreateBuffers(4096);
+    private readonly int[] _granularWrite = new int[Channels];
+    private readonly int[] _granularPosition = new int[Channels];
+    private readonly int[] _granularStart = new int[Channels];
+    private readonly float[] _synthPrevious = new float[Channels];
+    private readonly int[] _synthFramesSinceCrossing = new int[Channels];
+    private readonly int[] _synthPeriod = { 218, 218 };
+    private readonly double[] _synthPhase = new double[Channels];
+    private readonly float[] _synthEnvelope = new float[Channels];
+    private readonly float[][] _resonatorBuffer = CreateBuffers(4096);
+    private readonly int[] _resonatorIndex = new int[Channels];
+    private double _underwaterPhase;
+    private uint _noiseState = 0xA17C93E5u;
+
+    internal float[] AmountsSnapshot => Volatile.Read(ref _amounts);
+
+    internal void Update(EffectSettings settings)
+    {
+        var amounts = new float[Enum.GetValues<VoiceEffectKind>().Length];
+        foreach (var pair in settings.ExtendedEffectAmounts ?? new())
+        {
+            var index = (int)pair.Key;
+            if ((uint)index < (uint)amounts.Length)
+                amounts[index] = Math.Clamp(pair.Value, 0.0f, 1.0f);
+        }
+        Volatile.Write(ref _amounts, amounts);
+    }
+
+    internal float Process(VoiceEffectKind effect, float sample, int channel, float amount) => effect switch
+    {
+        VoiceEffectKind.Telephone => Telephone(sample, channel, amount),
+        VoiceEffectKind.Underwater => Underwater(sample, channel, amount),
+        VoiceEffectKind.Whisper => Whisper(sample, channel, amount),
+        VoiceEffectKind.Nasal => Nasal(sample, channel, amount),
+        VoiceEffectKind.Hollow => Hollow(sample, channel, amount),
+        VoiceEffectKind.Overdrive => Overdrive(sample, amount),
+        VoiceEffectKind.Fuzz => Fuzz(sample, amount),
+        VoiceEffectKind.Octaver => Octaver(sample, channel, amount),
+        VoiceEffectKind.Harmonizer => Harmonizer(sample, channel, amount),
+        VoiceEffectKind.Ensemble => Ensemble(sample, channel, amount),
+        VoiceEffectKind.Space => Space(sample, channel, amount),
+        VoiceEffectKind.Cave => Cave(sample, channel, amount),
+        VoiceEffectKind.Reverse => Reverse(sample, channel, amount),
+        VoiceEffectKind.Granular => Granular(sample, channel, amount),
+        VoiceEffectKind.Synth => Synth(sample, channel, amount),
+        VoiceEffectKind.Resonator => Resonator(sample, channel, amount),
+        _ => sample
+    };
+
+    private float Telephone(float sample, int channel, float amount)
+    {
+        if (amount <= 0.001f) return sample;
+        _telephoneLow[channel] += 0.010f * (sample - _telephoneLow[channel]);
+        var highPassed = sample - _telephoneLow[channel];
+        _telephoneBand[channel] += 0.28f * (highPassed - _telephoneBand[channel]);
+        var asymmetric = _telephoneBand[channel] >= 0
+            ? MathF.Tanh(_telephoneBand[channel] * (3.0f + amount * 3.0f))
+            : MathF.Tanh(_telephoneBand[channel] * (2.0f + amount * 1.5f)) * 0.82f;
+        return Lerp(sample, asymmetric * 0.76f, 0.45f + amount * 0.55f);
+    }
+
+    private float Underwater(float sample, int channel, float amount)
+    {
+        if (channel == 0) Advance(ref _underwaterPhase, 0.42 + amount * 0.45);
+        var alpha = 0.008f + (1.0f - amount) * 0.025f;
+        _underwaterLow[channel] += alpha * (sample - _underwaterLow[channel]);
+        var motion = 0.68f + 0.22f * (float)Math.Sin(_underwaterPhase + channel * 0.5);
+        return Lerp(sample, _underwaterLow[channel] * motion, 0.48f + amount * 0.52f);
+    }
+
+    private float Whisper(float sample, int channel, float amount)
+    {
+        if (amount <= 0.001f) return sample;
+        var level = Math.Abs(sample);
+        var coefficient = level > _whisperEnvelope[channel] ? 0.06f : 0.004f;
+        _whisperEnvelope[channel] += coefficient * (level - _whisperEnvelope[channel]);
+        _noiseState = unchecked(_noiseState * 1664525u + 1013904223u);
+        var noise = (((_noiseState >> 8) & 0xFFFFu) / 32767.5f) - 1.0f;
+        var breath = noise * MathF.Sqrt(Math.Max(0, _whisperEnvelope[channel])) * 1.7f;
+        var consonants = sample - _whisperPrevious[channel];
+        _whisperPrevious[channel] = sample;
+        var whispered = breath * 0.78f + consonants * 1.8f;
+        return Lerp(sample, Math.Clamp(whispered, -1, 1), 0.42f + amount * 0.58f);
+    }
+
+    private float Nasal(float sample, int channel, float amount)
+    {
+        if (amount <= 0.001f) return sample;
+        var frequency = 760.0f + amount * 520.0f;
+        var f = 2.0f * MathF.Sin(MathF.PI * frequency / SampleRate);
+        _nasalLow[channel] += f * _nasalBand[channel];
+        var high = sample - _nasalLow[channel] - (0.20f + amount * 0.10f) * _nasalBand[channel];
+        _nasalBand[channel] += f * high;
+        var resonant = MathF.Tanh((_nasalBand[channel] * 2.6f + sample * 0.22f) * (1.0f + amount));
+        return Lerp(sample, resonant * 0.82f, 0.38f + amount * 0.58f);
+    }
+
+    private float Hollow(float sample, int channel, float amount)
+    {
+        var buffer = _hollowBuffer[channel];
+        var index = _hollowIndex[channel];
+        var delay = 42 + (int)(amount * 150);
+        var read = (index - delay + buffer.Length) % buffer.Length;
+        var delayed = buffer[read];
+        buffer[index] = sample;
+        _hollowIndex[channel] = (index + 1) % buffer.Length;
+        if (amount <= 0.001f) return sample;
+        var comb = sample - delayed * (0.52f + amount * 0.36f);
+        return Lerp(sample, comb * 0.84f, 0.42f + amount * 0.50f);
+    }
+
+    private static float Overdrive(float sample, float amount)
+    {
+        if (amount <= 0.001f) return sample;
+        var drive = 1.8f + amount * 7.0f;
+        var biased = sample + 0.08f * amount;
+        var shaped = MathF.Tanh(biased * drive) / MathF.Tanh(drive) - 0.045f * amount;
+        return Lerp(sample, shaped * 0.84f, 0.35f + amount * 0.55f);
+    }
+
+    private static float Fuzz(float sample, float amount)
+    {
+        if (amount <= 0.001f) return sample;
+        var gain = 4.0f + amount * 24.0f;
+        var threshold = 0.62f - amount * 0.40f;
+        var driven = sample * gain;
+        var clipped = Math.Clamp(driven, -threshold, threshold) / Math.Max(0.01f, threshold);
+        var octaveEdge = MathF.Abs(clipped) * 2.0f - 1.0f;
+        var fuzz = clipped * (0.82f - amount * 0.18f) + octaveEdge * amount * 0.18f;
+        return Lerp(sample, fuzz * 0.72f, 0.38f + amount * 0.60f);
+    }
+
+    private float Octaver(float sample, int channel, float amount)
+    {
+        if (_octaverPrevious[channel] <= 0 && sample > 0)
+            _octaverPolarity[channel] = -_octaverPolarity[channel];
+        _octaverPrevious[channel] = sample;
+        if (amount <= 0.001f) return sample;
+        var sub = sample * _octaverPolarity[channel];
+        var body = MathF.Tanh((sample * 0.52f + sub * 1.25f) * 1.35f) * 0.86f;
+        return Lerp(sample, body, 0.35f + amount * 0.60f);
+    }
+
+    private float Harmonizer(float sample, int channel, float amount)
+    {
+        var buffer = _harmonizerBuffer[channel];
+        var write = _harmonizerIndex[channel];
+        buffer[write] = sample;
+        if (amount <= 0.001f)
+        {
+            _harmonizerIndex[channel] = (write + 1) % buffer.Length;
+            return sample;
+        }
+
+        var ratio = MathF.Pow(2.0f, (4.0f + amount * 3.0f) / 12.0f);
+        if (channel == 0)
+        {
+            _harmonizerPhase += (1.0 - ratio) / 1600.0;
+            while (_harmonizerPhase < 0) _harmonizerPhase += 1;
+            while (_harmonizerPhase >= 1) _harmonizerPhase -= 1;
+        }
+        var phase = (float)_harmonizerPhase;
+        var tapA = ReadTap(buffer, write, 180 + phase * 1600);
+        var tapB = ReadTap(buffer, write, 180 + ((phase + 0.5f) % 1.0f) * 1600);
+        var fade = 0.5f - 0.5f * MathF.Cos(phase * MathF.PI * 2);
+        var shifted = tapA * fade + tapB * (1 - fade);
+        _harmonizerIndex[channel] = (write + 1) % buffer.Length;
+        var harmony = sample * 0.68f + shifted * (0.32f + amount * 0.28f);
+        return Math.Clamp(harmony, -1, 1);
+    }
+
+    private float Ensemble(float sample, int channel, float amount)
+    {
+        var buffer = _ensembleBuffer[channel];
+        var write = _ensembleIndex[channel];
+        buffer[write] = sample;
+        if (channel == 0) Advance(ref _ensemblePhase, 0.57 + amount * 0.35);
+        var a = ReadTap(buffer, write, 520 + 150 * (1 + Math.Sin(_ensemblePhase + channel)));
+        var b = ReadTap(buffer, write, 850 + 220 * (1 + Math.Sin(_ensemblePhase * 0.73 + 2.1)));
+        var c = ReadTap(buffer, write, 1150 + 260 * (1 + Math.Sin(_ensemblePhase * 1.21 + 4.0)));
+        _ensembleIndex[channel] = (write + 1) % buffer.Length;
+        if (amount <= 0.001f) return sample;
+        var layers = (a + b + c) / 3.0f;
+        return Math.Clamp(sample * 0.72f + layers * (0.22f + amount * 0.30f), -1, 1);
+    }
+
+    private float Space(float sample, int channel, float amount)
+    {
+        var buffer = _spaceBuffer[channel];
+        var write = _spaceIndex[channel];
+        var delayed = ReadTap(buffer, write, 3100 + amount * 1600);
+        buffer[write] = Math.Clamp(sample + delayed * (0.20f + amount * 0.28f), -1, 1);
+        _spaceIndex[channel] = (write + 1) % buffer.Length;
+        if (channel == 0) Advance(ref _spacePhase, 18 + amount * 34);
+        if (amount <= 0.001f) return sample;
+        var carrier = 0.72f + 0.28f * (float)Math.Sin(_spacePhase + channel * 0.6);
+        var distant = delayed * carrier;
+        return Lerp(sample, MathF.Tanh((sample * 0.45f + distant) * 1.2f) * 0.86f, 0.40f + amount * 0.55f);
+    }
+
+    private float Cave(float sample, int channel, float amount)
+    {
+        var buffer = _caveBuffer[channel];
+        var write = _caveIndex[channel];
+        var tap1 = ReadTap(buffer, write, 3200);
+        var tap2 = ReadTap(buffer, write, 6900);
+        var tap3 = ReadTap(buffer, write, 11_300);
+        var wet = tap1 * 0.52f + tap2 * 0.31f + tap3 * 0.22f;
+        buffer[write] = Math.Clamp(sample + wet * (0.22f + amount * 0.35f), -1, 1);
+        _caveIndex[channel] = (write + 1) % buffer.Length;
+        if (amount <= 0.001f) return sample;
+        return Math.Clamp(sample * (0.78f - amount * 0.18f) + wet * (0.28f + amount * 0.35f), -1, 1);
+    }
+
+    private float Reverse(float sample, int channel, float amount)
+    {
+        var index = _reverseIndex[channel];
+        _reverseWrite[channel][index] = sample;
+        var reversed = _reverseRead[channel][ReverseFrames - 1 - index];
+        index++;
+        if (index >= ReverseFrames)
+        {
+            index = 0;
+            (_reverseRead[channel], _reverseWrite[channel]) = (_reverseWrite[channel], _reverseRead[channel]);
+        }
+        _reverseIndex[channel] = index;
+        return amount <= 0.001f ? sample : Lerp(sample, reversed, 0.45f + amount * 0.55f);
+    }
+
+    private float Granular(float sample, int channel, float amount)
+    {
+        var buffer = _granularBuffer[channel];
+        var write = _granularWrite[channel];
+        buffer[write] = sample;
+        var grainLength = 180 + (int)((1.0f - amount) * 420);
+        var position = _granularPosition[channel];
+        if (position == 0) _granularStart[channel] = (write - 900 - (int)(amount * 850) + buffer.Length) % buffer.Length;
+        var grain = buffer[(_granularStart[channel] + position) % buffer.Length];
+        position = (position + 1) % grainLength;
+        _granularPosition[channel] = position;
+        _granularWrite[channel] = (write + 1) % buffer.Length;
+        if (amount <= 0.001f) return sample;
+        var window = MathF.Sin(MathF.PI * position / Math.Max(1, grainLength));
+        return Lerp(sample, grain * (0.55f + 0.45f * window), 0.38f + amount * 0.60f);
+    }
+
+    private float Synth(float sample, int channel, float amount)
+    {
+        var level = Math.Abs(sample);
+        var envelopeCoefficient = level > _synthEnvelope[channel] ? 0.08f : 0.003f;
+        _synthEnvelope[channel] += envelopeCoefficient * (level - _synthEnvelope[channel]);
+        _synthFramesSinceCrossing[channel]++;
+        if (_synthPrevious[channel] <= 0 && sample > 0 && _synthFramesSinceCrossing[channel] is >= 48 and <= 1200)
+        {
+            _synthPeriod[channel] = _synthFramesSinceCrossing[channel];
+            _synthFramesSinceCrossing[channel] = 0;
+        }
+        _synthPrevious[channel] = sample;
+        _synthPhase[channel] += 1.0 / Math.Max(48, _synthPeriod[channel]);
+        if (_synthPhase[channel] >= 1) _synthPhase[channel] -= 1;
+        if (amount <= 0.001f) return sample;
+        var p = (float)_synthPhase[channel];
+        var square = p < 0.5f ? 1.0f : -1.0f;
+        var triangle = 1.0f - 4.0f * MathF.Abs(p - 0.5f);
+        var carrier = square * (0.35f + amount * 0.25f) + triangle * 0.45f;
+        var synth = carrier * MathF.Sqrt(Math.Max(0, _synthEnvelope[channel])) * 1.5f;
+        return Lerp(sample, Math.Clamp(synth, -1, 1), 0.42f + amount * 0.58f);
+    }
+
+    private float Resonator(float sample, int channel, float amount)
+    {
+        var buffer = _resonatorBuffer[channel];
+        var write = _resonatorIndex[channel];
+        var delay = 110 + (int)(amount * 330);
+        var resonated = ReadTap(buffer, write, delay);
+        buffer[write] = Math.Clamp(sample + resonated * (0.52f + amount * 0.28f), -1, 1);
+        _resonatorIndex[channel] = (write + 1) % buffer.Length;
+        if (amount <= 0.001f) return sample;
+        return Lerp(sample, MathF.Tanh((sample * 0.36f + resonated) * 1.25f) * 0.84f, 0.38f + amount * 0.56f);
+    }
+
+    private static float[][] CreateBuffers(int length) =>
+        new[] { new float[length], new float[length] };
+
+    private static float ReadTap(float[] buffer, int writeIndex, double delay)
+    {
+        var read = writeIndex - Math.Clamp(delay, 1, buffer.Length - 2);
+        while (read < 0) read += buffer.Length;
+        var i0 = (int)read;
+        var i1 = (i0 + 1) % buffer.Length;
+        var fraction = (float)(read - i0);
+        return buffer[i0] * (1 - fraction) + buffer[i1] * fraction;
+    }
+
+    private static void Advance(ref double phase, double frequency)
+    {
+        phase += 2 * Math.PI * frequency / SampleRate;
+        if (phase >= Math.PI * 2) phase -= Math.PI * 2;
+    }
+
+    private static float Lerp(float a, float b, float amount) =>
+        a + (b - a) * Math.Clamp(amount, 0, 1);
+}

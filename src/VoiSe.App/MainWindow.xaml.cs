@@ -119,8 +119,6 @@ public sealed partial class MainWindow : Window
     private const double SceneSoundButtonsWheelZoneExpandRightRatio = 0.50;
     private const double SceneListWheelZoneExpandRightRatio = 0.15;
     private const double IconPickerWheelZoneShiftRightRatio = 0.15;
-    private const double VoiceValueMin = -10000.0;
-    private const double VoiceValueMax = 10000.0;
     private const double SceneSoundButtonWidth = 252.0;
     private const double SceneSoundButtonHeight = 112.0;
     private const double SceneSoundButtonContentWidth = 220.0;
@@ -6461,6 +6459,9 @@ public sealed partial class MainWindow : Window
             CyborgAmount = ToEffectAmount(GetEffectiveEffectValue("Cyborg")),
             BrokenRadioAmount = ToEffectAmount(GetEffectiveEffectValue("BrokenRadio")),
             VocoderAmount = ToEffectAmount(GetEffectiveEffectValue("Vocoder")),
+            ExtendedEffectAmounts = VoiceEffectCatalog.Extended.ToDictionary(
+                effect => effect.Kind,
+                effect => ToEffectAmount(GetEffectiveEffectValue(effect.Id))),
             GateEnabled = IsEffectEnabledInSignalPath("Gate"),
             CompressorEnabled = IsEffectEnabledInSignalPath("Compressor"),
             LimiterEnabled = true,
@@ -7070,7 +7071,7 @@ public sealed partial class MainWindow : Window
     private void AddEffectToProcessingChain(string effectKey, int insertionIndex)
     {
         var slider = GetSliderForEffectKey(effectKey);
-        if (slider is null || EffectChainCardsPanel is null)
+        if (EffectChainCardsPanel is null)
         {
             return;
         }
@@ -7079,7 +7080,7 @@ public sealed partial class MainWindow : Window
 
         var value = string.Equals(_previewEffectKey, effectKey, StringComparison.OrdinalIgnoreCase)
             ? _previewEffectValue
-            : slider.Value;
+            : slider?.Value ?? GetEffectUiRange(effectKey).DefaultValue;
         var range = GetEffectUiRange(effectKey);
         value = Clamp(value, range.Minimum, range.Maximum);
 
@@ -7098,7 +7099,7 @@ public sealed partial class MainWindow : Window
         _activeEffectValues[effectKey] = value;
 
         ClearEffectPreview(restoreValue: true);
-        ResetLibraryEffectControl(effectKey);
+        if (slider is not null) ResetLibraryEffectControl(effectKey);
         _pendingEffectChainAttentionKey = effectKey;
         _pendingEffectChainAttentionOffsetY = 14.0;
         RebuildEffectChainCards();
@@ -7212,8 +7213,7 @@ public sealed partial class MainWindow : Window
     private Border CreateActiveEffectCard(string effectKey, double value)
     {
         var range = GetEffectUiRange(effectKey);
-        var rawValue = Clamp(value, VoiceValueMin, VoiceValueMax);
-        var sliderValue = Clamp(rawValue, range.Minimum, range.Maximum);
+        var sliderValue = Clamp(value, range.Minimum, range.Maximum);
         var enabled = !_bypassedEffectKeys.Contains(effectKey) && !_effectChainBypassed;
         var orderIndex = Math.Max(1, _effectChainOrder.FindIndex(key => string.Equals(key, effectKey, StringComparison.OrdinalIgnoreCase)) + 1);
 
@@ -7335,7 +7335,7 @@ public sealed partial class MainWindow : Window
 
         var valueBox = new TextBox
         {
-            Text = ((int)Math.Round(rawValue)).ToString(),
+            Text = ((int)Math.Round(sliderValue)).ToString(),
             MaxLength = 6,
             Width = 62,
             Height = 30,
@@ -7538,6 +7538,22 @@ public sealed partial class MainWindow : Window
             "Cyborg" => "⚙",
             "BrokenRadio" => "📻",
             "Vocoder" => "▤",
+            "Telephone" => "☎",
+            "Underwater" => "≋",
+            "Whisper" => "♨",
+            "Nasal" => "◭",
+            "Hollow" => "○",
+            "Overdrive" => "➤",
+            "Fuzz" => "▰",
+            "Octaver" => "Ⅷ",
+            "Harmonizer" => "♬",
+            "Ensemble" => "≡",
+            "Space" => "✦",
+            "Cave" => "◈",
+            "Reverse" => "◀",
+            "Granular" => "⠿",
+            "Synth" => "⌁",
+            "Resonator" => "◎",
             _ => "●"
         };
     }
@@ -7580,6 +7596,11 @@ public sealed partial class MainWindow : Window
             "Cyborg" => UiText.L("Intensity_a6d01dcf"),
             "BrokenRadio" => UiText.L("Damage_0c874f58"),
             "Vocoder" => UiText.L("Intensity_a6d01dcf"),
+            "Telephone" or "Nasal" or "Hollow" => UiText.L("Amount_49e96d7c"),
+            "Underwater" or "Whisper" or "Ensemble" or "Space" or "Cave" => UiText.L("Mix_dce6eb44"),
+            "Overdrive" or "Fuzz" => UiText.L("Drive_6312b4b9"),
+            "Octaver" or "Harmonizer" => UiText.L("Transformation_cf2a6337"),
+            "Reverse" or "Granular" or "Synth" or "Resonator" => UiText.L("Intensity_a6d01dcf"),
             _ => UiText.L("Amount_49e96d7c")
         };
     }
@@ -7622,7 +7643,7 @@ public sealed partial class MainWindow : Window
         }
 
         var range = GetEffectUiRange(effectKey);
-        value = Clamp(value, VoiceValueMin, VoiceValueMax);
+        value = Clamp(value, range.Minimum, range.Maximum);
         _activeEffectValues[effectKey] = value;
         if (_activeEffectSliders.TryGetValue(effectKey, out var slider))
         {
@@ -7779,9 +7800,9 @@ public sealed partial class MainWindow : Window
         EffectLibraryListView.Items.Clear();
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Utility", "VoiceGain"));
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Dynamics", "Gate", "Compressor"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Tone", "Pitch", "Formant", "Bass", "Treble"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Space", "Tremolo", "Echo", "Reverb", "Chorus", "Flanger", "Phaser", "Vibrato", "Doubler"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "Radio", "BitCrusher", "Alien", "RingMod", "Chipmunk", "Giant", "Ghost", "Stutter", "Wobbly", "GenderMale", "GenderFemale", "Possessed", "Megaphone", "Helicopter", "Cyborg", "BrokenRadio", "Vocoder"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Tone", "Pitch", "Formant", "Bass", "Treble", "Telephone", "Nasal", "Hollow"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Space", "Tremolo", "Echo", "Reverb", "Chorus", "Flanger", "Phaser", "Vibrato", "Doubler", "Ensemble", "Space", "Cave"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "Radio", "BitCrusher", "Alien", "RingMod", "Chipmunk", "Giant", "Ghost", "Stutter", "Wobbly", "GenderMale", "GenderFemale", "Possessed", "Megaphone", "Helicopter", "Cyborg", "BrokenRadio", "Vocoder", "Underwater", "Whisper", "Overdrive", "Fuzz", "Octaver", "Harmonizer", "Reverse", "Granular", "Synth", "Resonator"));
         ApplyEffectLibraryFilter();
     }
 
@@ -7957,6 +7978,22 @@ public sealed partial class MainWindow : Window
             "Cyborg" => UiText.L("Metallic_carrier_with_digital_articulation_343a5427"),
             "BrokenRadio" => UiText.L("Damaged_radio_band_dropouts_and_crackle_e8abd8e5"),
             "Vocoder" => UiText.L("Multiband_speech_envelopes_driving_a_synth_car_e3ccfadd"),
+            "Telephone" => UiText.L("EffectDescription_Telephone"),
+            "Underwater" => UiText.L("EffectDescription_Underwater"),
+            "Whisper" => UiText.L("EffectDescription_Whisper"),
+            "Nasal" => UiText.L("EffectDescription_Nasal"),
+            "Hollow" => UiText.L("EffectDescription_Hollow"),
+            "Overdrive" => UiText.L("EffectDescription_Overdrive"),
+            "Fuzz" => UiText.L("EffectDescription_Fuzz"),
+            "Octaver" => UiText.L("EffectDescription_Octaver"),
+            "Harmonizer" => UiText.L("EffectDescription_Harmonizer"),
+            "Ensemble" => UiText.L("EffectDescription_Ensemble"),
+            "Space" => UiText.L("EffectDescription_Space"),
+            "Cave" => UiText.L("EffectDescription_Cave"),
+            "Reverse" => UiText.L("EffectDescription_Reverse"),
+            "Granular" => UiText.L("EffectDescription_Granular"),
+            "Synth" => UiText.L("EffectDescription_Synth"),
+            "Resonator" => UiText.L("EffectDescription_Resonator"),
             _ => string.Empty
         };
     }
@@ -8020,8 +8057,9 @@ public sealed partial class MainWindow : Window
         {
             "VoiceGain" => "Utility",
             "Gate" or "Compressor" => "Dynamics",
-            "Pitch" or "Formant" or "Bass" or "Treble" => "Tone",
-            "Echo" or "Reverb" or "Tremolo" or "Chorus" or "Flanger" or "Phaser" or "Vibrato" or "Doubler" => "Space",
+            "Pitch" or "Formant" or "Bass" or "Treble" or "Telephone" or "Nasal" or "Hollow" => "Tone",
+            "Echo" or "Reverb" or "Tremolo" or "Chorus" or "Flanger" or "Phaser" or "Vibrato" or "Doubler"
+                or "Ensemble" or "Space" or "Cave" => "Space",
             _ => "Special"
         };
     }
@@ -8136,7 +8174,9 @@ public sealed partial class MainWindow : Window
             "Robot" or "Echo" or "Radio" or "Alien" or "Distortion" or "Tremolo" or "Reverb" or "BitCrusher"
                 or "Chorus" or "Flanger" or "Phaser" or "Vibrato" or "Doubler" or "RingMod"
                 or "Chipmunk" or "Giant" or "Ghost" or "Stutter" or "Wobbly"
-                or "GenderMale" or "GenderFemale" or "Possessed" or "Megaphone" or "Helicopter" or "Cyborg" or "BrokenRadio" or "Vocoder" => Math.Max(0.0, legacyValue),
+                or "GenderMale" or "GenderFemale" or "Possessed" or "Megaphone" or "Helicopter" or "Cyborg" or "BrokenRadio" or "Vocoder"
+                or "Telephone" or "Underwater" or "Whisper" or "Nasal" or "Hollow" or "Overdrive" or "Fuzz"
+                or "Octaver" or "Harmonizer" or "Ensemble" or "Space" or "Cave" or "Reverse" or "Granular" or "Synth" or "Resonator" => Math.Max(0.0, legacyValue),
             _ => legacyValue
         };
         return Clamp(uiValue, range.Minimum, range.Maximum);
@@ -11477,14 +11517,14 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
-        value = Clamp(parsed, VoiceValueMin, VoiceValueMax);
+        value = parsed;
         return true;
     }
 
     private static double GetVoiceValue(Slider slider, TextBox textBox)
     {
         return TryParseVoiceValue(textBox.Text, out var value)
-            ? value
+            ? Clamp(value, slider.Minimum, slider.Maximum)
             : slider.Value;
     }
 

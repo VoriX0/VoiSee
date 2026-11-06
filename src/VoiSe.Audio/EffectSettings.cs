@@ -51,6 +51,11 @@ public sealed class EffectSettings
     public float BrokenRadioAmount { get; set; } = 0.0f;
     public float VocoderAmount { get; set; } = 0.0f;
 
+    // Effects introduced after the original fixed settings schema live in one
+    // extensible map. Existing properties remain intact so old presets and IPC
+    // payloads continue to deserialize without migration.
+    public Dictionary<VoiceEffectKind, float> ExtendedEffectAmounts { get; set; } = new();
+
     public bool LimiterEnabled { get; set; } = true;
     public float LimiterCeilingDb { get; set; } = -1.0f;
 
@@ -89,6 +94,22 @@ public sealed class EffectSettings
         VoiceEffectKind.Cyborg,
         VoiceEffectKind.BrokenRadio,
         VoiceEffectKind.Vocoder,
+        VoiceEffectKind.Telephone,
+        VoiceEffectKind.Underwater,
+        VoiceEffectKind.Whisper,
+        VoiceEffectKind.Nasal,
+        VoiceEffectKind.Hollow,
+        VoiceEffectKind.Overdrive,
+        VoiceEffectKind.Fuzz,
+        VoiceEffectKind.Octaver,
+        VoiceEffectKind.Harmonizer,
+        VoiceEffectKind.Ensemble,
+        VoiceEffectKind.Space,
+        VoiceEffectKind.Cave,
+        VoiceEffectKind.Reverse,
+        VoiceEffectKind.Granular,
+        VoiceEffectKind.Synth,
+        VoiceEffectKind.Resonator,
         VoiceEffectKind.Radio,
         VoiceEffectKind.Robot,
         VoiceEffectKind.Alien,

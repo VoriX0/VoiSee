@@ -2174,4 +2174,36 @@ WASAPI targets: {0}/{1} ms; mic drops: {2}</value>
   </data>
   <data name="UnsavedChanges" xml:space="preserve"><value>Some changes could not be saved</value></data>
   <data name="RetrySave" xml:space="preserve"><value>Retry saving</value></data>
+  <data name="Effect_Telephone" xml:space="preserve"><value>Telephone</value></data>
+  <data name="Effect_Underwater" xml:space="preserve"><value>Underwater</value></data>
+  <data name="Effect_Whisper" xml:space="preserve"><value>Whisper</value></data>
+  <data name="Effect_Nasal" xml:space="preserve"><value>Nasal voice</value></data>
+  <data name="Effect_Hollow" xml:space="preserve"><value>Hollow voice</value></data>
+  <data name="Effect_Overdrive" xml:space="preserve"><value>Overdrive</value></data>
+  <data name="Effect_Fuzz" xml:space="preserve"><value>Fuzz</value></data>
+  <data name="Effect_Octaver" xml:space="preserve"><value>Octaver</value></data>
+  <data name="Effect_Harmonizer" xml:space="preserve"><value>Harmonizer</value></data>
+  <data name="Effect_Ensemble" xml:space="preserve"><value>Ensemble</value></data>
+  <data name="Effect_Space" xml:space="preserve"><value>Space</value></data>
+  <data name="Effect_Cave" xml:space="preserve"><value>Cave</value></data>
+  <data name="Effect_Reverse" xml:space="preserve"><value>Reverse</value></data>
+  <data name="Effect_Granular" xml:space="preserve"><value>Granulator</value></data>
+  <data name="Effect_Synth" xml:space="preserve"><value>Synthesizer</value></data>
+  <data name="Effect_Resonator" xml:space="preserve"><value>Resonator</value></data>
+  <data name="EffectDescription_Telephone" xml:space="preserve"><value>Narrow frequency band with subtle telephone-line drive.</value></data>
+  <data name="EffectDescription_Underwater" xml:space="preserve"><value>Muffled voice with slow underwater movement.</value></data>
+  <data name="EffectDescription_Whisper" xml:space="preserve"><value>Turns speech into an airy whisper while retaining articulation.</value></data>
+  <data name="EffectDescription_Nasal" xml:space="preserve"><value>Adds a pronounced nasal resonance.</value></data>
+  <data name="EffectDescription_Hollow" xml:space="preserve"><value>Creates an empty, box-like voice color.</value></data>
+  <data name="EffectDescription_Overdrive" xml:space="preserve"><value>Soft tube-like drive that keeps speech intelligible.</value></data>
+  <data name="EffectDescription_Fuzz" xml:space="preserve"><value>Dense hard distortion with a ragged edge.</value></data>
+  <data name="EffectDescription_Octaver" xml:space="preserve"><value>Adds a lower octave to the voice.</value></data>
+  <data name="EffectDescription_Harmonizer" xml:space="preserve"><value>Blends in an additional voice above the original.</value></data>
+  <data name="EffectDescription_Ensemble" xml:space="preserve"><value>Several subtly shifted voices create a wider sound.</value></data>
+  <data name="EffectDescription_Space" xml:space="preserve"><value>Distant space echo with smooth modulation.</value></data>
+  <data name="EffectDescription_Cave" xml:space="preserve"><value>Deep multiple reflections of a large cave.</value></data>
+  <data name="EffectDescription_Reverse" xml:space="preserve"><value>Plays short pieces of speech backwards.</value></data>
+  <data name="EffectDescription_Granular" xml:space="preserve"><value>Cuts the voice into short repeating particles.</value></data>
+  <data name="EffectDescription_Synth" xml:space="preserve"><value>An electronic synthesizer that follows vocal pitch.</value></data>
+  <data name="EffectDescription_Resonator" xml:space="preserve"><value>Adds a tuned metallic resonance.</value></data>
 </root>

@@ -22,6 +22,7 @@ public sealed class SimpleVoiceProcessor
     private const int VocoderBandCount = 6;
 
     private readonly object _sync = new();
+    private readonly ExtendedVoiceEffectsProcessor _extendedEffects = new();
     private EffectSettings _settings;
     private float _gateThreshold;
     private float _compressorThreshold;
@@ -216,6 +217,7 @@ public sealed class SimpleVoiceProcessor
         float cyborgAmount;
         float brokenRadioAmount;
         float vocoderAmount;
+        float[] extendedAmounts;
 
         lock (_sync)
         {
@@ -257,6 +259,7 @@ public sealed class SimpleVoiceProcessor
             cyborgAmount = _cyborgAmount;
             brokenRadioAmount = _brokenRadioAmount;
             vocoderAmount = _vocoderAmount;
+            extendedAmounts = _extendedEffects.AmountsSnapshot;
         }
 
         var bassGain = Decibels.DbToLinear(bassAmount * 10.0f);
@@ -421,6 +424,11 @@ public sealed class SimpleVoiceProcessor
                     case VoiceEffectKind.Alien:
                         sample = ApplyAlien(sample, alienMix);
                         break;
+                    default:
+                        var effectIndex = (int)effect;
+                        if ((uint)effectIndex < (uint)extendedAmounts.Length)
+                            sample = _extendedEffects.Process(effect, sample, channel, extendedAmounts[effectIndex]);
+                        break;
                 }
             }
 
@@ -447,8 +455,8 @@ public sealed class SimpleVoiceProcessor
         _pitchSemitones = Math.Clamp(settings.PitchSemitones, -24.0f, 24.0f);
         _formantShiftSemitones = Math.Clamp(settings.FormantShiftSemitones, -24.0f, 24.0f);
         UpdateFormantCoefficients(_formantShiftSemitones);
-        _bassAmount = ClampEffectAmount(settings.BassAmount);
-        _trebleAmount = ClampEffectAmount(settings.TrebleAmount);
+        _bassAmount = ClampToneAmount(settings.BassAmount);
+        _trebleAmount = ClampToneAmount(settings.TrebleAmount);
         _distortionAmount = ClampEffectAmount(settings.DistortionAmount);
         _robotAmount = ClampEffectAmount(settings.RobotAmount);
         _tremoloAmount = ClampEffectAmount(settings.TremoloAmount);
@@ -479,10 +487,12 @@ public sealed class SimpleVoiceProcessor
         UpdateGenderFormantCoefficients(_genderMaleAmount, isFemale: false);
         UpdateGenderFormantCoefficients(_genderFemaleAmount, isFemale: true);
         UpdateVocoderCoefficients();
+        _extendedEffects.Update(settings);
         _effectOrder = settings.EffectOrder?.ToArray() ?? Array.Empty<VoiceEffectKind>();
     }
 
-    private static float ClampEffectAmount(float value) => Math.Clamp(value, -4.0f, 4.0f);
+    private static float ClampToneAmount(float value) => Math.Clamp(value, -1.0f, 1.0f);
+    private static float ClampEffectAmount(float value) => Math.Clamp(value, 0.0f, 1.0f);
 
     private void AdvanceModulators(float robotMix, float tremoloDepth, float alienMix, float alienFrequency,
         float chorusMix, float flangerMix, float phaserMix, float vibratoMix, float ringModMix,

@@ -35,5 +35,21 @@ public enum VoiceEffectKind
     Helicopter,
     Cyborg,
     BrokenRadio,
-    Vocoder
+    Vocoder,
+    Telephone,
+    Underwater,
+    Whisper,
+    Nasal,
+    Hollow,
+    Overdrive,
+    Fuzz,
+    Octaver,
+    Harmonizer,
+    Ensemble,
+    Space,
+    Cave,
+    Reverse,
+    Granular,
+    Synth,
+    Resonator
 }

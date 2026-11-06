@@ -40,8 +40,96 @@ internal static class CompletionRegressionTests
         test("effect catalog has stable unique IDs and every DSP kind", () =>
         {
             Check(VoiceEffectCatalog.All.Count == Enum.GetValues<VoiceEffectKind>().Length, "Missing effect");
+            Check(VoiceEffectCatalog.All.Count == 50 && VoiceEffectCatalog.Extended.Count == 16, "Unexpected effect catalog size");
             Check(VoiceEffectCatalog.Ids.Distinct().Count() == VoiceEffectCatalog.All.Count, "Duplicate ID");
             Check(VoiceEffectCatalog.Get("Pitch").Minimum == -100 && VoiceEffectCatalog.Get("Compressor").Maximum == 200, "Range changed");
+            Check((int)VoiceEffectKind.Vocoder == 33 && (int)VoiceEffectKind.Telephone == 34, "Existing effect IDs changed");
+            Check(VoiceEffectCatalog.All.Where(effect => effect.Kind != VoiceEffectKind.VoiceGain).All(effect => effect.DefaultValue > 0), "Effect can be added silently at zero strength");
+        });
+        test("extended voice effects are finite audible distinct and persist in settings", () =>
+        {
+            var input = new float[12_000];
+            for (var frame = 0; frame < input.Length / 2; frame++)
+            {
+                var time = frame / 48_000.0;
+                var envelope = 0.35 + 0.25 * Math.Sin(2 * Math.PI * 3.1 * time);
+                var sample = (float)(envelope * (0.58 * Math.Sin(2 * Math.PI * 173 * time) + 0.31 * Math.Sin(2 * Math.PI * 431 * time)));
+                input[frame * 2] = sample;
+                input[frame * 2 + 1] = sample * 0.93f;
+            }
+
+            var fingerprints = new HashSet<string>();
+            foreach (var descriptor in VoiceEffectCatalog.Extended)
+            {
+                var settings = new EffectSettings
+                {
+                    EffectOrder = new[] { descriptor.Kind },
+                    ExtendedEffectAmounts = new() { [descriptor.Kind] = 0.65f },
+                    LimiterEnabled = true
+                };
+                var output = input.ToArray();
+                new SimpleVoiceProcessor(settings).ProcessInPlace(output);
+                Check(output.All(float.IsFinite), descriptor.Id + " produced a non-finite sample");
+                Check(output.All(sample => Math.Abs(sample) <= 1.001f), descriptor.Id + " exceeded the limiter");
+                Check(output.Zip(input, (actual, original) => Math.Abs(actual - original)).Sum() > 0.05, descriptor.Id + " is inaudible");
+                var fingerprint = string.Join(',', Enumerable.Range(0, 48).Select(i => Math.Round(output[1000 + i * 71], 4)));
+                Check(fingerprints.Add(fingerprint), descriptor.Id + " duplicates another effect");
+
+                var json = JsonSerializer.Serialize(settings);
+                var restored = JsonSerializer.Deserialize<EffectSettings>(json)!;
+                Check(restored.EffectOrder.SequenceEqual(settings.EffectOrder) && Math.Abs(restored.ExtendedEffectAmounts[descriptor.Kind] - 0.65f) < 0.0001f,
+                    descriptor.Id + " did not survive a settings roundtrip");
+            }
+        });
+        test("every catalog effect changes the control signal safely", () =>
+        {
+            // Long enough to exercise the 250 ms legacy echo delay as well as immediate effects.
+            var input = new float[60_000];
+            for (var frame = 0; frame < input.Length / 2; frame++)
+            {
+                var time = frame / 48_000.0;
+                var envelope = frame % 2400 < 360 ? 0.018 : 0.28 + 0.20 * Math.Sin(2 * Math.PI * 2.7 * time);
+                var sample = (float)(envelope * (0.67 * Math.Sin(2 * Math.PI * 181 * time) + 0.27 * Math.Sin(2 * Math.PI * 607 * time)));
+                input[frame * 2] = sample;
+                input[frame * 2 + 1] = sample * 0.91f;
+            }
+
+            foreach (var descriptor in VoiceEffectCatalog.All)
+            {
+                var strength = (float)(descriptor.DefaultValue / 100.0);
+                var settings = new EffectSettings { EffectOrder = new[] { descriptor.Kind }, LimiterEnabled = true };
+                switch (descriptor.Kind)
+                {
+                    case VoiceEffectKind.VoiceGain: settings.VoiceGainDb = 4; break;
+                    case VoiceEffectKind.Gate: settings.GateEnabled = true; settings.GateThresholdDb = -32; break;
+                    case VoiceEffectKind.Compressor: settings.CompressorEnabled = true; settings.CompressorThresholdDb = -18; break;
+                    case VoiceEffectKind.Pitch: settings.PitchSemitones = strength * 12; break;
+                    case VoiceEffectKind.Formant: settings.FormantShiftSemitones = strength * 12; break;
+                    case VoiceEffectKind.Bass: settings.BassAmount = strength; break;
+                    case VoiceEffectKind.Treble: settings.TrebleAmount = strength; break;
+                    default:
+                        if (descriptor.Kind >= VoiceEffectKind.Telephone) settings.ExtendedEffectAmounts[descriptor.Kind] = strength;
+                        else typeof(EffectSettings).GetProperty(descriptor.Id + "Amount")!.SetValue(settings, strength);
+                        break;
+                }
+
+                var output = input.ToArray();
+                new SimpleVoiceProcessor(settings).ProcessInPlace(output);
+                Check(output.All(float.IsFinite), descriptor.Id + " produced invalid samples");
+                Check(output.All(sample => Math.Abs(sample) <= 1.001f), descriptor.Id + " escaped the limiter");
+                Check(output.Zip(input, (actual, original) => Math.Abs(actual - original)).Sum() > 0.01, descriptor.Id + " did not change the signal");
+            }
+        });
+        test("extended voice effect chain allocates nothing per audio block", () =>
+        {
+            var amounts = VoiceEffectCatalog.Extended.ToDictionary(effect => effect.Kind, _ => 0.5f);
+            var settings = new EffectSettings { EffectOrder = VoiceEffectCatalog.Extended.Select(effect => effect.Kind).ToArray(), ExtendedEffectAmounts = amounts };
+            var processor = new SimpleVoiceProcessor(settings);
+            var block = new float[960];
+            for (var i = 0; i < 25; i++) processor.ProcessInPlace(block);
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 100; i++) processor.ProcessInPlace(block);
+            Check(GC.GetAllocatedBytesForCurrentThread() == allocated, "Extended DSP allocates every audio block");
         });
         test("legacy presets migrate values and preserve their original activation rules", () =>
         {

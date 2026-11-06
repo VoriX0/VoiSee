@@ -2174,4 +2174,36 @@
   </data>
   <data name="UnsavedChanges" xml:space="preserve"><value>Есть несохранённые изменения</value></data>
   <data name="RetrySave" xml:space="preserve"><value>Повторить сохранение</value></data>
+  <data name="Effect_Telephone" xml:space="preserve"><value>Телефон</value></data>
+  <data name="Effect_Underwater" xml:space="preserve"><value>Под водой</value></data>
+  <data name="Effect_Whisper" xml:space="preserve"><value>Шёпот</value></data>
+  <data name="Effect_Nasal" xml:space="preserve"><value>Гнусавый голос</value></data>
+  <data name="Effect_Hollow" xml:space="preserve"><value>Полый голос</value></data>
+  <data name="Effect_Overdrive" xml:space="preserve"><value>Перегруз</value></data>
+  <data name="Effect_Fuzz" xml:space="preserve"><value>Фузз</value></data>
+  <data name="Effect_Octaver" xml:space="preserve"><value>Октавер</value></data>
+  <data name="Effect_Harmonizer" xml:space="preserve"><value>Гармонизатор</value></data>
+  <data name="Effect_Ensemble" xml:space="preserve"><value>Ансамбль</value></data>
+  <data name="Effect_Space" xml:space="preserve"><value>Космос</value></data>
+  <data name="Effect_Cave" xml:space="preserve"><value>Пещера</value></data>
+  <data name="Effect_Reverse" xml:space="preserve"><value>Обратный звук</value></data>
+  <data name="Effect_Granular" xml:space="preserve"><value>Гранулятор</value></data>
+  <data name="Effect_Synth" xml:space="preserve"><value>Синтезатор</value></data>
+  <data name="Effect_Resonator" xml:space="preserve"><value>Резонатор</value></data>
+  <data name="EffectDescription_Telephone" xml:space="preserve"><value>Узкая полоса частот и лёгкая перегрузка телефонной линии.</value></data>
+  <data name="EffectDescription_Underwater" xml:space="preserve"><value>Приглушённый голос с медленным подводным колебанием.</value></data>
+  <data name="EffectDescription_Whisper" xml:space="preserve"><value>Превращает речь в воздушный шёпот, сохраняя артикуляцию.</value></data>
+  <data name="EffectDescription_Nasal" xml:space="preserve"><value>Добавляет выраженный носовой резонанс.</value></data>
+  <data name="EffectDescription_Hollow" xml:space="preserve"><value>Создаёт пустой, коробочный оттенок голоса.</value></data>
+  <data name="EffectDescription_Overdrive" xml:space="preserve"><value>Мягкая ламповая перегрузка с сохранением разборчивости.</value></data>
+  <data name="EffectDescription_Fuzz" xml:space="preserve"><value>Плотное жёсткое искажение с рваным краем.</value></data>
+  <data name="EffectDescription_Octaver" xml:space="preserve"><value>Добавляет к голосу нижнюю октаву.</value></data>
+  <data name="EffectDescription_Harmonizer" xml:space="preserve"><value>Подмешивает дополнительный голос выше основного.</value></data>
+  <data name="EffectDescription_Ensemble" xml:space="preserve"><value>Несколько слегка смещённых голосов для широкого звучания.</value></data>
+  <data name="EffectDescription_Space" xml:space="preserve"><value>Далёкое космическое эхо с плавной модуляцией.</value></data>
+  <data name="EffectDescription_Cave" xml:space="preserve"><value>Глубокие многократные отражения большой пещеры.</value></data>
+  <data name="EffectDescription_Reverse" xml:space="preserve"><value>Короткие фрагменты речи проигрываются задом наперёд.</value></data>
+  <data name="EffectDescription_Granular" xml:space="preserve"><value>Разрезает голос на короткие повторяющиеся частицы.</value></data>
+  <data name="EffectDescription_Synth" xml:space="preserve"><value>Следящий за высотой голоса электронный синтезатор.</value></data>
+  <data name="EffectDescription_Resonator" xml:space="preserve"><value>Добавляет настроенный металлический резонанс.</value></data>
 </root>

@@ -333,6 +333,23 @@ Test("empty DSP fast path preserves pre-mix gain and limiter", () =>
         Check(chain.IsFastPath && a.SequenceEqual(b), "Fast path changed gain/limiter semantics");
     }
 });
+Test("voice effect insertion and removal crossfade without per-block allocations", () =>
+{
+    var clean = new EffectSettings { EffectOrder = Array.Empty<VoiceEffectKind>() };
+    var effected = new EffectSettings { EffectOrder = new[] { VoiceEffectKind.Fuzz }, ExtendedEffectAmounts = new() { [VoiceEffectKind.Fuzz] = .65f } };
+    var chain = new VoiceProcessingChain(clean);
+    var block = Enumerable.Range(0, 960).Select(i => .35f * (float)Math.Sin(i * .13)).ToArray();
+    chain.Update(effected);
+    var before = block[0]; chain.Process(block);
+    Check(Math.Abs(block[0] - before) < .01f, "Effect insertion starts with a discontinuity");
+    for (var i = 0; i < 4; i++) chain.Process(block);
+    chain.Update(clean); chain.Process(block);
+    Check(block.All(float.IsFinite), "Effect removal transition produced invalid samples");
+    for (var i = 0; i < 10; i++) chain.Process(block);
+    var allocated = GC.GetAllocatedBytesForCurrentThread();
+    for (var i = 0; i < 100; i++) chain.Process(block);
+    Check(GC.GetAllocatedBytesForCurrentThread() == allocated, "Steady voice transition path allocates per block");
+});
 Test("returning from Fast to Full clears stateful effects", () =>
 {
     var full = new EffectSettings { EffectOrder = new[] { VoiceEffectKind.Echo }, EchoAmount = 1 };
