@@ -3,7 +3,7 @@
 
 #define MyAppName "VoiSee"
 #ifndef MyAppVersion
-#define MyAppVersion "16.1.1"
+#define MyAppVersion "16.2.1"
 #endif
 #define MyAppPublisher "VoriX"
 #define MyAppURL "https://github.com/VoriX0/VoiSe"
@@ -51,21 +51,24 @@ russian.DesktopShortcut=Создать ярлык на рабочем столе
 english.DesktopShortcut=Create a desktop shortcut
 russian.Shortcuts=Ярлыки:
 english.Shortcuts=Additional shortcuts:
-russian.InstallBridge=Установить и настроить VoiSee Mic (драйвер VB-CABLE от VB-Audio, donationware)
-english.InstallBridge=Install and configure VoiSee Mic (VB-CABLE driver by VB-Audio, donationware)
 russian.BridgeGroup=Виртуальный микрофон:
 english.BridgeGroup=Virtual microphone bridge:
-russian.InstallCable=Установить VB-CABLE
-english.InstallCable=Install VB-CABLE
+russian.InstallCable=Установить VB-CABLE (оригинальный драйвер VB-Audio, donationware)
+english.InstallCable=Install VB-CABLE (original VB-Audio driver, donationware)
+russian.ConfigureMic=Автоматически настроить VoiSee Mic
+english.ConfigureMic=Automatically configure VoiSee Mic
 russian.StartingCable=Запуск установщика VB-CABLE…
 english.StartingCable=Starting VB-CABLE installer...
+russian.ConfiguringMic=Настройка VoiSee Mic…
+english.ConfiguringMic=Configuring VoiSee Mic...
 russian.LaunchApp=Запустить VoiSee
 english.LaunchApp=Launch VoiSee
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; GroupDescription: "{cm:Shortcuts}"
 #ifdef VBCABLE_BUNDLED
-Name: "installvbcable"; Description: "{cm:InstallBridge}"; GroupDescription: "{cm:BridgeGroup}"
+Name: "installvbcable"; Description: "{cm:InstallCable}"; GroupDescription: "{cm:BridgeGroup}"
+Name: "configurevoiseemic"; Description: "{cm:ConfigureMic}"; GroupDescription: "{cm:BridgeGroup}"
 #endif
 
 #include "obsolete-desktop-files.iss"
@@ -79,10 +82,15 @@ Name: "{autodesktop}\VoiSee"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{a
 
 [Run]
 #ifdef VBCABLE_BUNDLED
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-configure-vb-cable ""{code:GetVBCableInstaller}"""; WorkingDir: "{app}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: ShouldInstallVBCable
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure-vb-cable"; WorkingDir: "{app}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: ShouldConfigureExistingVBCable
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-vb-cable ""{code:GetVBCableInstaller}"""; WorkingDir: "{app}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: ShouldInstallVBCable
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure-vb-cable"; WorkingDir: "{app}"; Description: "{cm:ConfigureMic}"; StatusMsg: "{cm:ConfiguringMic}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: configurevoiseemic; Check: ShouldConfigureVoiSeeMic
 #endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchVoiSeePostInstall
+
+[Registry]
+#ifdef VBCABLE_BUNDLED
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\RunOnce"; ValueType: string; ValueName: "VoiSeeConfigureMic"; ValueData: """{app}\{#MyAppExeName}"" --resume-configure-vb-cable"; Tasks: configurevoiseemic; Check: ShouldScheduleVoiSeeMicAfterRestart; Flags: uninsdeletevalue
+#endif
 
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--restore-vb-cable"; WorkingDir: "{app}"; Flags: shellexec waituntilterminated skipifdoesntexist; Verb: runas; RunOnceId: "RestoreVoiSeeVirtualMicNames"
@@ -200,9 +208,14 @@ begin
   Result := (not VBCableWasInstalled) and VBCableInstallerExists();
 end;
 
-function ShouldConfigureExistingVBCable(): Boolean;
+function ShouldConfigureVoiSeeMic(): Boolean;
 begin
-  Result := VBCableWasInstalled;
+  Result := VBCableWasInstalled or WizardIsTaskSelected('installvbcable');
+end;
+
+function ShouldScheduleVoiSeeMicAfterRestart(): Boolean;
+begin
+  Result := (not VBCableWasInstalled) and WizardIsTaskSelected('installvbcable');
 end;
 
 function ShouldLaunchVoiSeePostInstall(): Boolean;

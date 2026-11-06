@@ -6,6 +6,8 @@ internal static class VirtualCableCommand
 {
     private const string ConfigureArgument = "--configure-vb-cable";
     private const string InstallArgument = "--install-configure-vb-cable";
+    private const string InstallOnlyArgument = "--install-vb-cable";
+    private const string ResumeConfigureArgument = "--resume-configure-vb-cable";
     private const string RestoreArgument = "--restore-vb-cable";
 
     public static bool TryRun(string[] args, out int exitCode)
@@ -20,6 +22,18 @@ internal static class VirtualCableCommand
         if (args.Length == 2 && string.Equals(args[0], InstallArgument, StringComparison.OrdinalIgnoreCase))
         {
             exitCode = InstallAndConfigure(args[1]);
+            return true;
+        }
+
+        if (args.Length == 2 && string.Equals(args[0], InstallOnlyArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            exitCode = Install(args[1]);
+            return true;
+        }
+
+        if (args.Length == 1 && string.Equals(args[0], ResumeConfigureArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            exitCode = ResumeConfigurationAfterRestart();
             return true;
         }
 
@@ -53,6 +67,12 @@ internal static class VirtualCableCommand
 
     private static int InstallAndConfigure(string installerPath)
     {
+        var installExitCode = Install(installerPath);
+        return installExitCode == 0 ? ConfigureWithWait() : installExitCode;
+    }
+
+    private static int Install(string installerPath)
+    {
         try
         {
             var fullPath = ValidateInstallerPath(installerPath);
@@ -71,11 +91,40 @@ internal static class VirtualCableCommand
 
             installer.WaitForExit();
             StartupLog.Write($"VB-CABLE setup exited with code {installer.ExitCode}.");
-            return ConfigureWithWait();
+            return installer.ExitCode;
         }
         catch (Exception ex)
         {
             StartupLog.Write("VB-CABLE install/configure command failed: " + ex);
+            return 2;
+        }
+    }
+
+    private static int ResumeConfigurationAfterRestart()
+    {
+        try
+        {
+            var current = VirtualCableEndpointManager.Inspect();
+            if (current.FullyConfigured)
+            {
+                StartupLog.Write("Post-restart VoiSee Mic configuration is already complete.");
+                return 0;
+            }
+
+            using var elevated = Process.Start(CreateConfigureStartInfo());
+            if (elevated is null)
+            {
+                StartupLog.Write("Post-restart VoiSee Mic configuration could not request elevation.");
+                return 2;
+            }
+
+            elevated.WaitForExit();
+            StartupLog.Write($"Post-restart VoiSee Mic configuration exited with code {elevated.ExitCode}.");
+            return elevated.ExitCode;
+        }
+        catch (Exception ex)
+        {
+            StartupLog.Write("Post-restart VoiSee Mic configuration failed: " + ex);
             return 2;
         }
     }
