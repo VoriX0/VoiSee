@@ -2174,7 +2174,4 @@
   </data>
   <data name="UnsavedChanges" xml:space="preserve"><value>Есть несохранённые изменения</value></data>
   <data name="RetrySave" xml:space="preserve"><value>Повторить сохранение</value></data>
-  <data name="DeepFilterFallbackActive" xml:space="preserve">
-    <value>DeepFilterNet не успевает обрабатывать звук. VoiSee автоматически включил RNNoise.</value>
-  </data>
 </root>

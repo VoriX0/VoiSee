@@ -6825,7 +6825,6 @@ public sealed partial class MainWindow : Window
             : NoiseSuppressionStrengthSlider.Value == 0 ? UiText.L("0_ce66540d")
             : _engine is null ? UiText.L("Text_f884719a")
             : !active ? UiText.L("Text_669172d3") + UiText.ErrorMessage(_engine.NoiseSuppressionError ?? UiText.L("Text_fcad8a79"))
-            : _engine.DeepFilterFallbackActive ? UiText.L("DeepFilterFallbackActive")
             : UiText.L("0_63926916", GetNoiseSuppressionDisplayName(mode));
 
         if (NoiseSuppressionActiveIndicator is not null)
@@ -8246,16 +8245,8 @@ public sealed partial class MainWindow : Window
     }
 
     private string? _lastSoundPlaybackError;
-    private bool _lastDeepFilterFallbackStatus;
     private void OnTimelineTimerTick(object? sender, object e)
     {
-        var deepFilterFallbackStatus = _engine?.DeepFilterFallbackActive == true;
-        if (deepFilterFallbackStatus != _lastDeepFilterFallbackStatus)
-        {
-            _lastDeepFilterFallbackStatus = deepFilterFallbackStatus;
-            UpdateNoiseSuppressionUi();
-        }
-
         var playbackError = _engine?.SoundPlaybackError;
         if (playbackError is not null && playbackError != _lastSoundPlaybackError)
         { _lastSoundPlaybackError = playbackError; AppendLog("Sound decoder error: " + playbackError); }

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using VoiSe.App;
 using VoiSe.Audio;
 
@@ -110,24 +109,6 @@ internal static class SessionRegressionTests
             Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("CABLE In 16 Ch (VB-Audio Virtual Cable)"), "Standard wide endpoint accepted");
             Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("VoiSee Internal 16ch (VB-Audio Virtual Cable)"), "Renamed wide endpoint accepted");
             Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("Speakers (Realtek)"), "Physical output accepted as cable");
-        });
-        test("DeepFilterNet overload guard ignores warmup and trips only on repeated real-time misses", () =>
-        {
-            var guard = new DeepFilterOverloadGuard();
-            var now = Stopwatch.GetTimestamp();
-            for (var i = 0; i < 200; i++)
-                Check(!guard.Observe(TimeSpan.FromMilliseconds(20), now), "Warmup triggered fallback");
-            Check(!guard.Observe(TimeSpan.FromMilliseconds(9), now), "First miss triggered fallback");
-            Check(!guard.Observe(TimeSpan.FromMilliseconds(9), now), "Second miss triggered fallback");
-            Check(guard.Observe(TimeSpan.FromMilliseconds(9), now), "Repeated misses did not trigger fallback");
-
-            guard.Reset();
-            for (var i = 0; i < 200; i++) guard.Observe(TimeSpan.Zero, now);
-            Check(!guard.Observe(TimeSpan.FromMilliseconds(9), now), "First window miss triggered fallback");
-            var later = now + Stopwatch.Frequency * 3;
-            Check(!guard.Observe(TimeSpan.FromMilliseconds(9), later), "Expired miss window was retained");
-            Check(!guard.Observe(TimeSpan.FromMilliseconds(9), later), "Second new-window miss triggered fallback");
-            Check(guard.Observe(TimeSpan.FromMilliseconds(9), later), "New miss window did not trigger fallback");
         });
         test("manual refresh never substitutes a disconnected input or monitor with a namesake", () =>
         {

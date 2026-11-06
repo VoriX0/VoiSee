@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -42,8 +41,6 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
     private GCHandle _inputPin;
     private GCHandle _outputPin;
     private int _enabled;
-    private int _overloaded;
-    private readonly DeepFilterOverloadGuard _overloadGuard = new();
     private float _strength;
     private bool _disposed;
 
@@ -59,21 +56,13 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
         }
     }
 
-    public bool IsAvailable => s_instance != IntPtr.Zero && !IsOverloaded;
-    public bool IsOverloaded => Volatile.Read(ref _overloaded) != 0;
-    public string? InitializationError => IsOverloaded
-        ? "DeepFilterNet could not keep up in real time; VoiSee switched to RNNoise."
-        : s_initializationError;
+    public bool IsAvailable => s_instance != IntPtr.Zero;
+    public string? InitializationError => s_initializationError;
 
     public void UpdateSettings(bool enabled, float strength)
     {
         Volatile.Write(ref _strength, Math.Clamp(strength, 0.0f, 1.0f));
-        var previous = Interlocked.Exchange(ref _enabled, enabled ? 1 : 0);
-        if (enabled && previous == 0)
-        {
-            Volatile.Write(ref _overloaded, 0);
-            _overloadGuard.Reset();
-        }
+        Volatile.Write(ref _enabled, enabled ? 1 : 0);
         ConfigureControls(Volatile.Read(ref _strength));
     }
 
@@ -110,9 +99,7 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
                 // lifecycle work out of every 10 ms real-time callback.
                 s_connectPort(s_instance, 0, _inputPin.AddrOfPinnedObject());
                 s_connectPort(s_instance, 1, _outputPin.AddrOfPinnedObject());
-                var runStarted = Stopwatch.GetTimestamp();
                 s_run(s_instance, (uint)frames);
-                ObserveRuntime(Stopwatch.GetElapsedTime(runStarted));
 
                 for (var frame = 0; frame < frames; frame++)
                 {
@@ -128,14 +115,6 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
                 Volatile.Write(ref _enabled, 0);
             }
         }
-    }
-
-    private void ObserveRuntime(TimeSpan elapsed)
-    {
-        if (IsOverloaded || !_overloadGuard.Observe(elapsed, Stopwatch.GetTimestamp())) return;
-
-        Volatile.Write(ref _overloaded, 1);
-        Volatile.Write(ref _enabled, 0);
     }
 
     private static void TryInitialize()
@@ -330,34 +309,4 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void RunDelegate(IntPtr instance, uint sampleCount);
-}
-
-internal sealed class DeepFilterOverloadGuard
-{
-    private int _processedCalls;
-    private int _slowCalls;
-    private long _slowWindowStarted;
-
-    internal bool Observe(TimeSpan elapsed, long timestamp)
-    {
-        // Give the native worker two seconds to initialize and grow its adaptive
-        // buffer. Afterwards, repeated misses mean it cannot keep up with the
-        // real-time stream on the current system load.
-        if (++_processedCalls <= 200) return false;
-        if (_slowWindowStarted == 0
-            || Stopwatch.GetElapsedTime(_slowWindowStarted, timestamp) > TimeSpan.FromSeconds(2))
-        {
-            _slowWindowStarted = timestamp;
-            _slowCalls = 0;
-        }
-
-        return elapsed.TotalMilliseconds > 8 && ++_slowCalls >= 3;
-    }
-
-    internal void Reset()
-    {
-        _processedCalls = 0;
-        _slowCalls = 0;
-        _slowWindowStarted = 0;
-    }
 }
