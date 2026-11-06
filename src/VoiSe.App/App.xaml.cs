@@ -90,4 +90,26 @@ internal static class StartupLog
             // Best-effort diagnostic logging only.
         }
     }
+
+    public static string ReadStartupLog() => ReadLog(LogPath);
+
+    public static string ReadAudioHostLog() => ReadLog(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "VoiSe",
+        "audio-host.log"));
+
+    private static string ReadLog(string path)
+    {
+        try
+        {
+            lock (Sync)
+            {
+                return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
+            }
+        }
+        catch (Exception error)
+        {
+            return $"Could not read {Path.GetFileName(path)}: {error.Message}";
+        }
+    }
 }

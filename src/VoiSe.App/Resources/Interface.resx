@@ -55,16 +55,16 @@
     <value>100 МАКС.</value>
   </data>
   <data xml:space="preserve" name="10_31_cd21f5a7">
-    <value>Подробная настройка · 10 / 31 частота</value>
+    <value>Точная настройка · 10 / 31 полоса</value>
   </data>
   <data xml:space="preserve" name="12_12_dB_0a8d278a">
     <value> · −12 … +12 дБ</value>
   </data>
   <data xml:space="preserve" name="16_049e4cce">
-    <value>Добавить точку (до 16)</value>
+    <value>Добавить точку</value>
   </data>
   <data xml:space="preserve" name="A_new_theme_is_an_exact_editable_copy_of_Defau_6cf87ebe">
-    <value>Новая тема — редактируемая копия стандартной тёмной темы. Сохраняйте имена x:Key. Цвета, кисти, состояния элементов, размеры панелей и градиенты можно менять прямо в XAML.</value>
+    <value>Новая тема копирует стандартную тёмную. Можно менять цвета, кисти, размеры и градиенты, сохраняя имена x:Key.</value>
   </data>
   <data xml:space="preserve" name="A_theme_named_0_already_exists_bd926081">
     <value>Тема «{0}» уже существует.</value>
@@ -293,10 +293,10 @@
     <value>Очистить цепочку</value>
   </data>
   <data xml:space="preserve" name="Click_a_hotkey_button_then_press_a_key_or_Ctrl_326f8cfb">
-    <value>Нажмите кнопку назначения, затем клавишу или сочетание с Ctrl, Alt, Shift. Esc отменяет ввод. Обычные A–Z и &lt; &gt; { } работают только в VoiSee; NumPad и сочетания с модификаторами — также в других приложениях.</value>
+    <value>Нажмите поле и введите клавишу или сочетание. Esc отменяет ввод. Буквы работают при открытом VoiSee, цифровой блок и сочетания — во всей системе.</value>
   </data>
   <data xml:space="preserve" name="Click_the_hotkey_button_then_press_a_key_or_Ct_92d682b9">
-    <value>Нажмите кнопку назначения, затем клавишу или сочетание с Ctrl, Alt, Shift. Esc отменяет ввод. Обычные A–Z и &lt; &gt; { } работают только в VoiSee; NumPad и сочетания с модификаторами — также в других приложениях.</value>
+    <value>Нажмите поле и введите клавишу или сочетание. Esc отменяет ввод. Буквы работают при открытом VoiSee, цифровой блок и сочетания — во всей системе.</value>
   </data>
   <data xml:space="preserve" name="Click_the_preview_panel_to_choose_an_applicati_fe63a28d">
     <value>Нажмите область предпросмотра, чтобы выбрать окно приложения. После перезапуска окно нужно выбрать снова.</value>
@@ -739,10 +739,25 @@
     <value>Установить VB-CABLE</value>
   </data>
   <data xml:space="preserve" name="Install_VB_CABLE_to_create_the_virtual_microph_4e5a3d23">
-    <value>Установите VB-CABLE для виртуального микрофона. Обработка звука станет доступна после обнаружения CABLE Input.</value>
+    <value>Установите VB-CABLE. Обработка станет доступна после появления VoiSee Mic.</value>
   </data>
   <data xml:space="preserve" name="Install_VB_CABLE_to_create_the_virtual_microph_537b5cd9">
-    <value>Установите VB-CABLE для виртуального микрофона. Если CABLE Input не появился, перезапустите Windows, затем нажмите «Обновить устройства».</value>
+    <value>Если VoiSee Mic не появился, перезапустите Windows и нажмите «Обновить устройства».</value>
+  </data>
+  <data xml:space="preserve" name="Configure_VoiSee_Mic_15_1_1">
+    <value>Настроить VoiSee Mic</value>
+  </data>
+  <data xml:space="preserve" name="VoiSee_Mic_is_ready_15_1_1">
+    <value>VoiSee Mic готов</value>
+  </data>
+  <data xml:space="preserve" name="VB_CABLE_needs_VoiSee_names_15_1_1">
+    <value>VB-CABLE установлен, но ещё не настроен для VoiSee</value>
+  </data>
+  <data xml:space="preserve" name="Select_VoiSee_Mic_in_voice_apps_15_1_1">
+    <value>В Discord, Telegram, OBS и играх выберите микрофон VoiSee Mic. Служебный выход VoiSee Internal используется автоматически.</value>
+  </data>
+  <data xml:space="preserve" name="Configure_VB_CABLE_as_VoiSee_Mic_15_1_1">
+    <value>Назвать микрофон VoiSee Mic и скрыть лишний 16-канальный выход. Драйвер VB-CABLE не изменяется.</value>
   </data>
   <data xml:space="preserve" name="Intensity_a6d01dcf">
     <value>Интенсивность</value>
@@ -812,10 +827,10 @@
     <value>Мегафон</value>
   </data>
   <data xml:space="preserve" name="Metallic_carrier_modulation_f0fee01a">
-    <value>Металлическая кольцевая модуляция</value>
+    <value>Придаёт голосу металлический оттенок</value>
   </data>
   <data xml:space="preserve" name="Metallic_carrier_with_digital_articulation_343a5427">
-    <value>Металлический голос с цифровой артикуляцией</value>
+    <value>Роботизированный голос</value>
   </data>
   <data xml:space="preserve" name="Mic_1f0ebc69">
     <value>Микрофон</value>
@@ -834,7 +849,7 @@
     <value>Звук отсутствует в библиотеке</value>
   </data>
   <data xml:space="preserve" name="Mix_dce6eb44">
-    <value>Смешивание</value>
+    <value>Доля эффекта</value>
   </data>
   <data xml:space="preserve" name="Monitor_Device_0_00f9e239">
     <value>Наушники: {0}
@@ -913,7 +928,7 @@
     <value>Не выбрано</value>
   </data>
   <data xml:space="preserve" name="NumPad_is_supported_Conflicts_follow_this_prio_5445351a">
-    <value>Поддерживается NumPad. При совпадении клавиш приоритет: управление воспроизведением → сцена → звуковая панель → голосовой пресет. В редакторе звука действуют его кнопки воспроизведения и остановки.</value>
+    <value>Цифровой блок поддерживается. Приоритет: воспроизведение → сцена → саундборд → голосовой пресет.</value>
   </data>
   <data xml:space="preserve" name="OK_565339bc">
     <value>ОК</value>
@@ -931,7 +946,7 @@
     <value>Здесь можно удалить только темы из папки тем VoiSee.</value>
   </data>
   <data xml:space="preserve" name="Open_Advanced_Settings_b02140ad">
-    <value>Открыть дополнительные настройки</value>
+    <value>Дополнительно</value>
   </data>
   <data xml:space="preserve" name="Open_File_Explorer_d43973e5">
     <value>Открыть Проводник</value>
@@ -988,10 +1003,10 @@
     <value>Воспроизведение / пауза</value>
   </data>
   <data xml:space="preserve" name="Play_from_the_beginning_with_the_current_Sound_f0125ca3">
-    <value>Воспроизвести с начала с текущей громкостью звуковой панели в наушниках</value>
+    <value>Прослушать с начала в наушниках</value>
   </data>
   <data xml:space="preserve" name="Play_only_the_selected_fragment_from_its_begin_c79dda9a">
-    <value>Прослушать выделенный фрагмент с текущей громкостью звуковой панели в наушниках</value>
+    <value>Прослушать выделение в наушниках</value>
   </data>
   <data xml:space="preserve" name="Play_pause_looped_sound_f1afd37c">
     <value>Воспроизведение / пауза зацикленного звука</value>
@@ -1058,7 +1073,7 @@
     <value>Пресет при удержании</value>
   </data>
   <data xml:space="preserve" name="Q_4dac6b88">
-    <value>Охват частот, Q</value>
+    <value>Ширина, Q</value>
   </data>
   <data xml:space="preserve" name="Radio_2a7dfeb2">
     <value>Радио</value>
@@ -1347,7 +1362,7 @@
     <value>Звуковая панель недоступна, пока включена сцена</value>
   </data>
   <data xml:space="preserve" name="SoundBoard_reaches_headphones_immediately_and__7ad48d8a">
-    <value>В наушниках звук слышен сразу, а в виртуальный микрофон попадает с этой задержкой. Изменение применяется при следующем воспроизведении.</value>
+    <value>В наушниках звук идёт сразу, а в VoiSee Mic — с этой задержкой. Новое значение действует со следующего запуска звука.</value>
   </data>
   <data xml:space="preserve" name="Sound_Editor_8e97e2d3">
     <value>Редактор звука</value>
@@ -1392,7 +1407,7 @@
     <value>Запускать зацикленный звук при включении сцены</value>
   </data>
   <data xml:space="preserve" name="Start_the_VoiSee_audio_engine_and_make_sure_VB_f07a1a7e">
-    <value>Перед захватом звука приложений запустите обработку звука VoiSee и убедитесь, что VB-CABLE доступен.</value>
+    <value>Запустите обработку VoiSee и убедитесь, что VoiSee Mic готов.</value>
   </data>
   <data xml:space="preserve" name="Start_the_audio_engine_to_preview_in_headphone_ae63f60a">
     <value>Для прослушивания в наушниках запустите обработку звука.</value>
@@ -1685,7 +1700,7 @@
     <value>Обновлено (UTC): {0:yyyy-MM-dd HH:mm:ss}</value>
   </data>
   <data xml:space="preserve" name="Use_the_VB_CABLE_virtual_microphone_in_Discord_eba54e53">
-    <value>Выберите виртуальный микрофон VB-CABLE в Discord, OBS, Telegram, игре или другом приложении. Обычно он называется CABLE Output / VB-Audio Virtual Cable. VoiSee передаёт звук в CABLE Input автоматически.</value>
+    <value>В Discord, OBS, Telegram и играх выберите VoiSee Mic. Служебный выход VoiSee Internal используется автоматически.</value>
   </data>
   <data xml:space="preserve" name="Use_these_controls_only_for_diagnostics_Normal_b6682918">
     <value>Эти элементы нужны только для диагностики. При обычной работе VoiSee запускает и перезапускает обработку автоматически.</value>

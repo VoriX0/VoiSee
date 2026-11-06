@@ -38,6 +38,8 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
 
     private float[] _input = Array.Empty<float>();
     private float[] _output = Array.Empty<float>();
+    private GCHandle _inputPin;
+    private GCHandle _outputPin;
     private int _enabled;
     private float _strength;
     private bool _disposed;
@@ -93,19 +95,11 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
                         1.0f);
                 }
 
-                var inputPin = GCHandle.Alloc(_input, GCHandleType.Pinned);
-                var outputPin = GCHandle.Alloc(_output, GCHandleType.Pinned);
-                try
-                {
-                    s_connectPort(s_instance, 0, inputPin.AddrOfPinnedObject());
-                    s_connectPort(s_instance, 1, outputPin.AddrOfPinnedObject());
-                    s_run(s_instance, (uint)frames);
-                }
-                finally
-                {
-                    outputPin.Free();
-                    inputPin.Free();
-                }
+                // Buffers remain pinned for the processor lifetime, keeping GCHandle
+                // lifecycle work out of every 10 ms real-time callback.
+                s_connectPort(s_instance, 0, _inputPin.AddrOfPinnedObject());
+                s_connectPort(s_instance, 1, _outputPin.AddrOfPinnedObject());
+                s_run(s_instance, (uint)frames);
 
                 for (var frame = 0; frame < frames; frame++)
                 {
@@ -227,6 +221,10 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
 
         _input = new float[frames];
         _output = new float[frames];
+        if (_inputPin.IsAllocated) _inputPin.Free();
+        if (_outputPin.IsAllocated) _outputPin.Free();
+        _inputPin = GCHandle.Alloc(_input, GCHandleType.Pinned);
+        _outputPin = GCHandle.Alloc(_output, GCHandleType.Pinned);
     }
 
     private static string ResolveNativePath()
@@ -265,7 +263,12 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
     {
         // The shared official LADSPA runtime intentionally stays loaded until
         // process exit. This avoids unloading code while its worker thread lives.
-        _disposed = true;
+        lock (SharedSync)
+        {
+            _disposed = true;
+            if (_inputPin.IsAllocated) _inputPin.Free();
+            if (_outputPin.IsAllocated) _outputPin.Free();
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]

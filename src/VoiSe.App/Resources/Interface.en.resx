@@ -744,6 +744,21 @@ This will remove the .voiseetheme.xaml file from the VoiSee themes folder.</valu
   <data xml:space="preserve" name="Install_VB_CABLE_to_create_the_virtual_microph_537b5cd9">
     <value>Install VB-CABLE to create the virtual microphone bridge. After installation, restart Windows if VoiSee still does not detect CABLE Input, then click Refresh Devices.</value>
   </data>
+  <data xml:space="preserve" name="Configure_VoiSee_Mic_15_1_1">
+    <value>Configure VoiSee Mic</value>
+  </data>
+  <data xml:space="preserve" name="VoiSee_Mic_is_ready_15_1_1">
+    <value>VoiSee Mic is ready</value>
+  </data>
+  <data xml:space="preserve" name="VB_CABLE_needs_VoiSee_names_15_1_1">
+    <value>VB-CABLE is installed but is not configured for VoiSee yet</value>
+  </data>
+  <data xml:space="preserve" name="Select_VoiSee_Mic_in_voice_apps_15_1_1">
+    <value>Select VoiSee Mic in Discord, Telegram, OBS, and games. VoiSee uses the VoiSee Internal service output automatically.</value>
+  </data>
+  <data xml:space="preserve" name="Configure_VB_CABLE_as_VoiSee_Mic_15_1_1">
+    <value>Rename the microphone to VoiSee Mic and hide the unused 16-channel output. The original signed VB-CABLE driver is not modified.</value>
+  </data>
   <data xml:space="preserve" name="Intensity_a6d01dcf">
     <value>Intensity</value>
   </data>

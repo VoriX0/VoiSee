@@ -187,7 +187,9 @@ internal sealed class AudioEngineClient : IDisposable
         {
             try
             {
-                await Task.Delay(40, _pollCancellation.Token).ConfigureAwait(false);
+                // Status telemetry does not drive the audio stream. Avoid 25 JSON
+                // request/response allocations per second while a game is running.
+                await Task.Delay(100, _pollCancellation.Token).ConfigureAwait(false);
                 var snapshot = await SendAsync<AudioEngineSnapshot>("GetSnapshot", _pollCancellation.Token)
                     .ConfigureAwait(false);
                 _snapshot = snapshot;
@@ -198,6 +200,14 @@ internal sealed class AudioEngineClient : IDisposable
             }
             catch (Exception ex)
             {
+                var diagnostic = ex.ToString();
+                try
+                {
+                    if (_hostProcess is { HasExited: true } host)
+                        diagnostic += $"\nAudioHost exit code: 0x{host.ExitCode:X8}";
+                }
+                catch { /* The process may be disposed during shutdown. */ }
+                StartupLog.Write("Audio host communication failed: " + diagnostic);
                 _snapshot = new AudioEngineSnapshot
                 {
                     Running = false,
@@ -346,7 +356,9 @@ internal sealed class AudioEngineClient : IDisposable
                     try
                     {
                         _writer.WriteLine(JsonSerializer.Serialize(shutdown, AudioEngineJson.Options));
-                        _reader.ReadLine();
+                        // A stalled native worker must not freeze the UI on shutdown.
+                        using var shutdownTimeout = new CancellationTokenSource(500);
+                        _reader.ReadLineAsync(shutdownTimeout.Token).AsTask().GetAwaiter().GetResult();
                     }
                     finally
                     {

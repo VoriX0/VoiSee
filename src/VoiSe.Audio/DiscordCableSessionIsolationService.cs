@@ -11,7 +11,7 @@ public sealed record DiscordCableSessionIsolationResult(
 /// <summary>
 /// Prevents Discord screen sharing from replaying VoiSee's virtual-microphone
 /// render stream as a second voice copy. The service mutes only Discord render
-/// sessions attached to the normal VB-CABLE "CABLE Input" endpoint.
+/// sessions attached to the normal VB-CABLE endpoint, including its VoiSee name.
 /// VoiSee's own session on that endpoint, Discord on physical headphones, and
 /// the CABLE Output capture endpoint are not modified.
 /// </summary>
@@ -75,7 +75,7 @@ public sealed class DiscordCableSessionIsolationService : IDisposable
             {
                 using var device = devices[deviceIndex];
                 var friendlyName = SafeRead(() => device.FriendlyName, string.Empty);
-                if (!IsNormalCableInputEndpoint(friendlyName))
+                if (!VirtualCableNamePolicy.IsNormalRenderEndpoint(friendlyName))
                 {
                     continue;
                 }
@@ -144,12 +144,6 @@ public sealed class DiscordCableSessionIsolationService : IDisposable
 
             return new DiscordCableSessionIsolationResult(matched, changed, ex.Message);
         }
-    }
-
-    private static bool IsNormalCableInputEndpoint(string friendlyName)
-    {
-        return friendlyName.StartsWith("CABLE Input", StringComparison.OrdinalIgnoreCase)
-               && !friendlyName.StartsWith("CABLE In 16ch", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string BuildSessionKey(string endpointId, AudioSessionControl session, uint processId)

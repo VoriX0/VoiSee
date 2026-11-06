@@ -3,7 +3,7 @@
 
 #define MyAppName "VoiSee"
 #ifndef MyAppVersion
-#define MyAppVersion "14.9.1"
+#define MyAppVersion "15.2.3"
 #endif
 #define MyAppPublisher "VoriX"
 #define MyAppURL "https://github.com/VoriX0/VoiSe"
@@ -51,8 +51,8 @@ russian.DesktopShortcut=Создать ярлык на рабочем столе
 english.DesktopShortcut=Create a desktop shortcut
 russian.Shortcuts=Ярлыки:
 english.Shortcuts=Additional shortcuts:
-russian.InstallBridge=Установить виртуальный микрофон VB-CABLE
-english.InstallBridge=Install VB-CABLE virtual microphone bridge
+russian.InstallBridge=Установить и настроить VoiSee Mic (драйвер VB-CABLE от VB-Audio, donationware)
+english.InstallBridge=Install and configure VoiSee Mic (VB-CABLE driver by VB-Audio, donationware)
 russian.BridgeGroup=Виртуальный микрофон:
 english.BridgeGroup=Virtual microphone bridge:
 russian.InstallCable=Установить VB-CABLE
@@ -79,11 +79,13 @@ Name: "{autodesktop}\VoiSee"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{a
 
 [Run]
 #ifdef VBCABLE_BUNDLED
-Filename: "{code:GetVBCableInstaller}"; WorkingDir: "{code:GetVBCableInstallerDir}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: VBCableInstallerExists
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--install-configure-vb-cable ""{code:GetVBCableInstaller}"""; WorkingDir: "{app}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: ShouldInstallVBCable
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--configure-vb-cable"; WorkingDir: "{app}"; Description: "{cm:InstallCable}"; StatusMsg: "{cm:StartingCable}"; Flags: shellexec waituntilterminated; Verb: runas; Tasks: installvbcable; Check: ShouldConfigureExistingVBCable
 #endif
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchVoiSeePostInstall
 
 [UninstallRun]
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--restore-vb-cable"; WorkingDir: "{app}"; Flags: shellexec waituntilterminated skipifdoesntexist; Verb: runas; RunOnceId: "RestoreVoiSeeVirtualMicNames"
 Filename: "{cmd}"; Parameters: "/C reg.exe delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v VoiSee /f"; Flags: runhidden; RunOnceId: "RemoveVoiSeeAutostart"
 
 [UninstallDelete]
@@ -92,6 +94,45 @@ Filename: "{cmd}"; Parameters: "/C reg.exe delete HKCU\Software\Microsoft\Window
 
 
 [Code]
+const
+  RenderEndpointsKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render';
+  InterfaceNameValue = '{b3f8fa53-0004-438e-9003-51a46e139bfc},6';
+  VBCableInterfaceName = 'VB-Audio Virtual Cable';
+  DeviceStateNotPresent = 4;
+
+var
+  VBCableWasInstalled: Boolean;
+
+function IsVBCableInstalled(): Boolean;
+var
+  Endpoints: TArrayOfString;
+  I: Integer;
+  Name: String;
+  State: Cardinal;
+begin
+  Result := False;
+  if not RegGetSubkeyNames(HKLM64, RenderEndpointsKey, Endpoints) then
+    Exit;
+
+  for I := 0 to GetArrayLength(Endpoints) - 1 do
+  begin
+    if RegQueryStringValue(HKLM64, RenderEndpointsKey + '\' + Endpoints[I] + '\Properties', InterfaceNameValue, Name)
+      and (Name = VBCableInterfaceName)
+      and RegQueryDWordValue(HKLM64, RenderEndpointsKey + '\' + Endpoints[I], 'DeviceState', State)
+      and ((State and $F) <> DeviceStateNotPresent) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  VBCableWasInstalled := IsVBCableInstalled();
+  Result := True;
+end;
+
 function IsPreviousVoiSeeInstall(): Boolean;
 var
   Dependencies: AnsiString;
@@ -154,13 +195,23 @@ begin
   Result := FileExists(GetVBCableInstaller(''));
 end;
 
+function ShouldInstallVBCable(): Boolean;
+begin
+  Result := (not VBCableWasInstalled) and VBCableInstallerExists();
+end;
+
+function ShouldConfigureExistingVBCable(): Boolean;
+begin
+  Result := VBCableWasInstalled;
+end;
+
 function ShouldLaunchVoiSeePostInstall(): Boolean;
 begin
 #ifdef VBCABLE_BUNDLED
   { VB-CABLE usually requires a Windows restart before the CABLE devices become visible.
     Do not auto-launch VoiSee immediately after driver installation, otherwise the app
     will correctly report that the bridge is still missing. }
-  Result := not WizardIsTaskSelected('installvbcable');
+  Result := not ((not VBCableWasInstalled) and WizardIsTaskSelected('installvbcable'));
 #else
   Result := True;
 #endif
@@ -169,7 +220,7 @@ end;
 function NeedRestart(): Boolean;
 begin
 #ifdef VBCABLE_BUNDLED
-  Result := WizardIsTaskSelected('installvbcable');
+  Result := (not VBCableWasInstalled) and WizardIsTaskSelected('installvbcable');
 #else
   Result := False;
 #endif

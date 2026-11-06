@@ -13,6 +13,13 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+            WriteLog("AppDomain unhandled exception: " + eventArgs.ExceptionObject);
+        TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
+        {
+            WriteLog("Unobserved task exception: " + eventArgs.Exception);
+            eventArgs.SetObserved();
+        };
         var pipeName = ReadArgument(args, PipeArgument);
         if (string.IsNullOrWhiteSpace(pipeName))
         {

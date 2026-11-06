@@ -10,13 +10,13 @@
     <value>Эквалайзер</value>
   </data>
   <data name="Description" xml:space="preserve">
-    <value>Общая коррекция микрофона для всех устройств и голосовых пресетов. Не влияет на SoundBoard и Media Bridge.</value>
+    <value>Настройка голоса для всех микрофонов и пресетов. Не влияет на саундборд и Media Bridge.</value>
   </data>
   <data name="Enabled" xml:space="preserve">
     <value>Обработка микрофона</value>
   </data>
   <data name="Advanced" xml:space="preserve">
-    <value>31 частота (точная настройка)</value>
+    <value>31 полоса</value>
   </data>
   <data name="Reset" xml:space="preserve">
     <value>Сбросить настройки</value>

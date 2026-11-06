@@ -55,12 +55,19 @@ public sealed partial class MainWindow
     {
         var handle = new Thumb { Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Template = _eqWidthTemplate, ManipulationMode = ManipulationModes.None };
         AutomationProperties.SetName(handle, UiText.L("Text_c1caf8d7"));
+        var grabOffset = 0d;
+        handle.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            var p = e.GetCurrentPoint(EqualizerPlot).Position;
+            grabOffset = p.X - Canvas.GetLeft(handle) - 12;
+        }), true);
         handle.DragStarted += (_, _) => _equalizerHistory?.BeginGesture();
         handle.DragCompleted += (_, _) => EndEqualizerGesture();
-        handle.DragDelta += (_, e) =>
+        handle.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
-            ChangeEqualizerWidth(Canvas.GetLeft(handle) + 12 + e.HorizontalChange);
-        };
+            if (handle.IsDragging)
+                ChangeEqualizerWidth(e.GetCurrentPoint(EqualizerPlot).Position.X - grabOffset);
+        }), true);
         return handle;
     }
     private void RebuildParametricPoints()
@@ -74,12 +81,20 @@ public sealed partial class MainWindow
             var node = new Thumb { Width = 28, Height = 28, MinWidth = 0, MinHeight = 0, Template = _eqPointTemplate,
                 Background = new SolidColorBrush(EqColor(i)), ManipulationMode = ManipulationModes.None, IsTabStop = true };
             AutomationProperties.SetName(node, UiText.L("0_5e4642af", i + 1));
+            var grabOffset = new Point();
+            node.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+            {
+                var p = e.GetCurrentPoint(EqualizerPlot).Position;
+                grabOffset = new Point(p.X - Canvas.GetLeft(node) - 14, p.Y - Canvas.GetTop(node) - 14);
+            }), true);
             node.DragStarted += (_, _) => { SelectEqualizerBand(index); _equalizerHistory?.BeginGesture(); };
             node.DragCompleted += (_, _) => EndEqualizerGesture();
-            node.DragDelta += (_, e) =>
+            node.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
             {
-                MoveEqualizerPoint(index, Canvas.GetLeft(node) + 14 + e.HorizontalChange, Canvas.GetTop(node) + 14 + e.VerticalChange);
-            };
+                if (!node.IsDragging) return;
+                var position = e.GetCurrentPoint(EqualizerPlot).Position;
+                MoveEqualizerPoint(index, position.X - grabOffset.X, position.Y - grabOffset.Y);
+            }), true);
             node.PointerWheelChanged += (_, e) =>
             {
                 SelectEqualizerBand(index);

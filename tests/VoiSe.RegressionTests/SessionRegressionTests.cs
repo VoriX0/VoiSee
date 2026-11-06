@@ -89,6 +89,27 @@ internal static class SessionRegressionTests
             var noCable = AudioDeviceSelectionPolicy.Select(new[] { a }, new[] { speakers }, prefs);
             Check(noCable.VirtualOutput is null, "Audio sent to physical speakers as virtual microphone");
         });
+        test("VoiSee virtual microphone names are deterministic and the 16-channel pin is never selected", () =>
+        {
+            var normal = VirtualCableEndpointPolicy.Plan(false, VirtualCableEndpointPolicy.InterfaceName, "CABLE Input");
+            var wide = VirtualCableEndpointPolicy.Plan(false, VirtualCableEndpointPolicy.InterfaceName, "CABLE In 16 Ch");
+            var microphone = VirtualCableEndpointPolicy.Plan(true, VirtualCableEndpointPolicy.InterfaceName, "CABLE Output");
+            Check(normal == new VirtualCableEndpointPlan(VirtualCableEndpointKind.InternalRender, "VoiSee Internal", false), "Normal render naming");
+            Check(wide == new VirtualCableEndpointPlan(VirtualCableEndpointKind.UnusedMultichannelRender, "VoiSee Internal 16ch", true), "16-channel naming");
+            Check(microphone == new VirtualCableEndpointPlan(VirtualCableEndpointKind.PublicMicrophone, "VoiSee Mic", false), "Microphone naming");
+            Check(VirtualCableEndpointPolicy.Plan(false, "Another adapter", "CABLE Input") is null, "Foreign endpoint changed");
+
+            var internalOutput = Device("internal", "VoiSee Internal (VB-Audio Virtual Cable)");
+            var wideOutput = Device("wide", "VoiSee Internal 16ch (VB-Audio Virtual Cable)");
+            var prefs = new AudioDevicePreferences(new(null, null), new(null, null), new(null, null));
+            var selected = AudioDeviceSelectionPolicy.Select(Array.Empty<AudioDeviceInfo>(), new[] { wideOutput, internalOutput }, prefs);
+            Check(selected.VirtualOutput == internalOutput, "Unused 16-channel endpoint selected");
+            Check(VirtualCableNamePolicy.IsNormalRenderEndpoint("CABLE Input (VB-Audio Virtual Cable)"), "Standard render endpoint rejected");
+            Check(VirtualCableNamePolicy.IsNormalRenderEndpoint("VoiSee Internal (VB-Audio Virtual Cable)"), "Renamed render endpoint rejected");
+            Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("CABLE In 16 Ch (VB-Audio Virtual Cable)"), "Standard wide endpoint accepted");
+            Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("VoiSee Internal 16ch (VB-Audio Virtual Cable)"), "Renamed wide endpoint accepted");
+            Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("Speakers (Realtek)"), "Physical output accepted as cable");
+        });
         test("manual refresh never substitutes a disconnected input or monitor with a namesake", () =>
         {
             var replacement = Device("new-mic", "Same microphone"); var output = Device("new-output", "Realtek");
