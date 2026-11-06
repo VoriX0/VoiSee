@@ -47,6 +47,7 @@ internal sealed class AudioEngineClient : IDisposable
     public float MediaBridgeSourcePeak => _snapshot.MediaBridgeSourcePeak;
     public float MediaBridgeOutputPeak => _snapshot.MediaBridgeOutputPeak;
     public string? MediaBridgeError => _snapshot.MediaBridgeError ?? _snapshot.HostError;
+    public AudioStageTimingSnapshot DeepFilterTiming => _snapshot.DeepFilterTiming;
 
     public void Start()
     {

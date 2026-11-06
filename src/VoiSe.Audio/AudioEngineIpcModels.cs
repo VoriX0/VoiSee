@@ -110,6 +110,7 @@ public sealed class AudioEngineSnapshot
     public float MediaBridgeOutputPeak { get; set; }
     public string? MediaBridgeError { get; set; }
     public string? HostError { get; set; }
+    public AudioStageTimingSnapshot DeepFilterTiming { get; set; }
 }
 
 public sealed class AudioEnginePlaySoundRequest

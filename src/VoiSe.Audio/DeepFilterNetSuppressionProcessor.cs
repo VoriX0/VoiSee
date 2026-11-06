@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -40,6 +41,7 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
     private float[] _output = Array.Empty<float>();
     private GCHandle _inputPin;
     private GCHandle _outputPin;
+    private readonly AudioStageTiming _timing = new("DeepFilterNet", TimeSpan.FromMilliseconds(AudioTiming.CaptureMs));
     private int _enabled;
     private float _strength;
     private bool _disposed;
@@ -58,6 +60,7 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
 
     public bool IsAvailable => s_instance != IntPtr.Zero;
     public string? InitializationError => s_initializationError;
+    public AudioStageTimingSnapshot GetTimingSnapshot() => _timing.Snapshot();
 
     public void UpdateSettings(bool enabled, float strength)
     {
@@ -99,7 +102,9 @@ public sealed class DeepFilterNetSuppressionProcessor : IDisposable
                 // lifecycle work out of every 10 ms real-time callback.
                 s_connectPort(s_instance, 0, _inputPin.AddrOfPinnedObject());
                 s_connectPort(s_instance, 1, _outputPin.AddrOfPinnedObject());
+                var runStarted = Stopwatch.GetTimestamp();
                 s_run(s_instance, (uint)frames);
+                _timing.ObserveSince(runStarted);
 
                 for (var frame = 0; frame < frames; frame++)
                 {

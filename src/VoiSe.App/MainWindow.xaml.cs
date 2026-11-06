@@ -2569,6 +2569,14 @@ public sealed partial class MainWindow : Window
         text.AppendLine($"Architecture: process={RuntimeInformation.ProcessArchitecture}; OS={RuntimeInformation.OSArchitecture}");
         text.AppendLine($"Runtime: {RuntimeInformation.FrameworkDescription}");
         text.AppendLine($"Processors: {Environment.ProcessorCount}; PID: {Environment.ProcessId}");
+        var deepFilterTiming = _engine?.GetDeepFilterTimingSnapshot();
+        if (deepFilterTiming is { BlockCount: > 0 } timing)
+        {
+            text.AppendLine(
+                $"DeepFilterNet: blocks={timing.BlockCount}; mean={timing.MeanMs:F2} ms; " +
+                $"p50={timing.P50Ms:F2} ms; p95={timing.P95Ms:F2} ms; p99={timing.P99Ms:F2} ms; " +
+                $"max={timing.MaxMs:F2} ms; deadline>{timing.DeadlineMs:F0} ms={timing.DeadlineMisses}");
+        }
         text.AppendLine();
         text.AppendLine("=== APPLICATION LOG ===");
         text.AppendLine(GetApplicationLogText());
@@ -10339,47 +10347,18 @@ public sealed partial class MainWindow : Window
 
     private void MigrateLegacyMediaBridgeProfile()
     {
-        if (_settings.MediaBridgeProfiles.Count != 0 ||
-            string.IsNullOrWhiteSpace(_settings.MediaBridgeLastProcessName))
-        {
-            return;
-        }
-
-        var processName = _settings.MediaBridgeLastProcessName;
-        var windowTitle = _settings.MediaBridgeLastWindowTitle ?? processName;
-        var profile = new MediaBridgeProfile
-        {
-            DisplayName = GetMediaProfileDisplayName(processName, windowTitle),
-            ProcessName = processName,
-            WindowTitleHint = windowTitle,
-            BrowserFallbackUrl = GetDefaultMediaFallbackUrl(processName, windowTitle),
-            UpdatedAtUtc = DateTime.UtcNow
-        };
-        _settings.MediaBridgeProfiles.Add(profile);
-        _settings.MediaBridgeLastProfileId = profile.Id;
+        var profile = MediaBridgeProfileCatalog.MigrateLegacy(
+            _settings.MediaBridgeProfiles,
+            _settings.MediaBridgeLastProcessName,
+            _settings.MediaBridgeLastWindowTitle,
+            DateTime.UtcNow);
+        if (profile is not null) _settings.MediaBridgeLastProfileId = profile.Id;
     }
 
     private MediaBridgeProfile UpsertMediaBridgeProfile(CapturableWindowInfo window)
     {
         _settings.MediaBridgeProfiles ??= new List<MediaBridgeProfile>();
-        var fallback = GetDefaultMediaFallbackUrl(window.ProcessName, window.WindowTitle);
-        var existing = _settings.MediaBridgeProfiles.FirstOrDefault(profile =>
-            string.Equals(profile.ProcessName, window.ProcessName, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(profile.BrowserFallbackUrl ?? string.Empty, fallback ?? string.Empty, StringComparison.OrdinalIgnoreCase));
-
-        if (existing is null)
-        {
-            existing = new MediaBridgeProfile();
-            _settings.MediaBridgeProfiles.Add(existing);
-        }
-
-        existing.DisplayName = GetMediaProfileDisplayName(window.ProcessName, window.WindowTitle);
-        existing.ProcessName = window.ProcessName;
-        existing.ExecutablePath = window.ExecutablePath;
-        existing.WindowTitleHint = window.WindowTitle;
-        existing.BrowserFallbackUrl = fallback;
-        existing.UpdatedAtUtc = DateTime.UtcNow;
-        return existing;
+        return MediaBridgeProfileCatalog.Upsert(_settings.MediaBridgeProfiles, window, DateTime.UtcNow);
     }
 
     private CapturableWindowInfo? ResolveWindowForMediaBridgeProfile(MediaBridgeProfile profile)
@@ -10394,34 +10373,14 @@ public sealed partial class MainWindow : Window
             return null;
         }
 
-        var processMatches = windows.Where(window =>
-            string.Equals(window.ProcessName, profile.ProcessName, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (processMatches.Count == 0)
-        {
-            return null;
-        }
-
-        var serviceToken = GetMediaServiceToken(profile);
-        if (!string.IsNullOrWhiteSpace(serviceToken))
-        {
-            var serviceMatch = processMatches.FirstOrDefault(window =>
-                window.WindowTitle.Contains(serviceToken, StringComparison.CurrentCultureIgnoreCase));
-            if (serviceMatch is not null)
-            {
-                return serviceMatch;
-            }
-        }
-
-        var exactTitle = processMatches.FirstOrDefault(window =>
-            string.Equals(window.WindowTitle, profile.WindowTitleHint, StringComparison.CurrentCultureIgnoreCase));
-        return exactTitle ?? processMatches.First();
+        return MediaBridgeProfileCatalog.Resolve(profile, windows);
     }
 
     private void LaunchMediaBridgeProfile(MediaBridgeProfile profile)
     {
         try
         {
-            var browserProfile = IsBrowserProcess(profile.ProcessName);
+            var browserProfile = MediaBridgeProfileCatalog.IsBrowserProcess(profile.ProcessName);
             if (!browserProfile && !string.IsNullOrWhiteSpace(profile.ExecutablePath) && File.Exists(profile.ExecutablePath))
             {
                 Process.Start(new ProcessStartInfo { FileName = profile.ExecutablePath, UseShellExecute = true });
@@ -10449,41 +10408,6 @@ public sealed partial class MainWindow : Window
         {
             AppendLog($"Launch media source error: {ex.Message}");
         }
-    }
-
-    private static string GetMediaProfileDisplayName(string processName, string windowTitle)
-    {
-        var combined = $"{processName} {windowTitle}";
-        if (combined.Contains("yandex", StringComparison.OrdinalIgnoreCase) || combined.Contains("яндекс", StringComparison.CurrentCultureIgnoreCase)) return "Yandex Music";
-        if (combined.Contains("spotify", StringComparison.OrdinalIgnoreCase)) return "Spotify";
-        if (combined.Contains("youtube", StringComparison.OrdinalIgnoreCase)) return "YouTube";
-        return string.IsNullOrWhiteSpace(windowTitle) ? processName : windowTitle;
-    }
-
-    private static string? GetDefaultMediaFallbackUrl(string processName, string windowTitle)
-    {
-        var combined = $"{processName} {windowTitle}";
-        if (combined.Contains("yandex", StringComparison.OrdinalIgnoreCase) || combined.Contains("яндекс", StringComparison.CurrentCultureIgnoreCase)) return "https://music.yandex.ru/";
-        if (combined.Contains("spotify", StringComparison.OrdinalIgnoreCase)) return "https://open.spotify.com/";
-        if (combined.Contains("youtube", StringComparison.OrdinalIgnoreCase)) return "https://www.youtube.com/";
-        return null;
-    }
-
-    private static bool IsBrowserProcess(string processName)
-    {
-        return processName.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
-               processName.Equals("msedge", StringComparison.OrdinalIgnoreCase) ||
-               processName.Equals("firefox", StringComparison.OrdinalIgnoreCase) ||
-               processName.Equals("opera", StringComparison.OrdinalIgnoreCase) ||
-               processName.Equals("brave", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string? GetMediaServiceToken(MediaBridgeProfile profile)
-    {
-        if (string.Equals(profile.DisplayName, "Yandex Music", StringComparison.OrdinalIgnoreCase)) return "Yandex";
-        if (string.Equals(profile.DisplayName, "Spotify", StringComparison.OrdinalIgnoreCase)) return "Spotify";
-        if (string.Equals(profile.DisplayName, "YouTube", StringComparison.OrdinalIgnoreCase)) return "YouTube";
-        return null;
     }
 
     private void OnSceneVoicePresetSelectionChanged(object sender, SelectionChangedEventArgs e)

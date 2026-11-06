@@ -110,6 +110,54 @@ internal static class SessionRegressionTests
             Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("VoiSee Internal 16ch (VB-Audio Virtual Cable)"), "Renamed wide endpoint accepted");
             Check(!VirtualCableNamePolicy.IsNormalRenderEndpoint("Speakers (Realtek)"), "Physical output accepted as cable");
         });
+        test("audio timing histogram reports DeepFilter deadlines without changing processing", () =>
+        {
+            var timing = new AudioStageTiming("DeepFilterNet", TimeSpan.FromMilliseconds(10));
+            timing.Observe(TimeSpan.FromMilliseconds(1));
+            timing.Observe(TimeSpan.FromMilliseconds(2));
+            timing.Observe(TimeSpan.FromMilliseconds(9));
+            timing.Observe(TimeSpan.FromMilliseconds(12));
+            var snapshot = timing.Snapshot();
+            Check(snapshot.BlockCount == 4, "Timing block count changed");
+            Check(snapshot.DeadlineMisses == 1, "Timing deadline misses changed");
+            Check(snapshot.P50Ms >= 1.9 && snapshot.P50Ms <= 2.1, "Timing median is outside its bucket");
+            Check(snapshot.P99Ms >= 11.9, "Timing p99 omitted the slow block");
+            Check(snapshot.MaxMs >= 11.9, "Timing maximum omitted the slow block");
+        });
+        test("Media Bridge profile catalog migrates and updates profiles deterministically", () =>
+        {
+            var profiles = new List<MediaBridgeProfile>();
+            var now = new DateTime(2026, 11, 6, 12, 0, 0, DateTimeKind.Utc);
+            var migrated = MediaBridgeProfileCatalog.MigrateLegacy(profiles, "chrome", "Яндекс Музыка", now);
+            Check(migrated is not null && migrated.DisplayName == "Yandex Music", "Legacy media profile name changed");
+            Check(migrated?.BrowserFallbackUrl == "https://music.yandex.ru/", "Legacy media fallback changed");
+            Check(MediaBridgeProfileCatalog.MigrateLegacy(profiles, "chrome", "Other", now) is null, "Legacy profile duplicated");
+
+            var updated = MediaBridgeProfileCatalog.Upsert(profiles, new CapturableWindowInfo
+            {
+                ProcessId = 42,
+                ProcessName = "chrome",
+                ExecutablePath = @"C:\Browser\chrome.exe",
+                WindowTitle = "Yandex Music — playing"
+            }, now.AddMinutes(1));
+            Check(ReferenceEquals(migrated, updated), "Known media profile was duplicated");
+            Check(profiles.Count == 1, "Media profile catalog count changed");
+            Check(updated.ExecutablePath == @"C:\Browser\chrome.exe", "Media profile executable was not refreshed");
+        });
+        test("Media Bridge profile catalog resolves the intended window without WinUI", () =>
+        {
+            var profile = new MediaBridgeProfile
+            {
+                DisplayName = "YouTube",
+                ProcessName = "msedge",
+                WindowTitleHint = "Old title"
+            };
+            var other = new CapturableWindowInfo { ProcessId = 1, ProcessName = "msedge", WindowTitle = "Documentation" };
+            var youtube = new CapturableWindowInfo { ProcessId = 2, ProcessName = "msedge", WindowTitle = "YouTube — Music" };
+            var resolved = MediaBridgeProfileCatalog.Resolve(profile, new[] { other, youtube });
+            Check(ReferenceEquals(resolved, youtube), "Media service token did not select the intended window");
+            Check(MediaBridgeProfileCatalog.Resolve(profile, Array.Empty<CapturableWindowInfo>()) is null, "Missing process produced a window");
+        });
         test("manual refresh never substitutes a disconnected input or monitor with a namesake", () =>
         {
             var replacement = Device("new-mic", "Same microphone"); var output = Device("new-output", "Realtek");

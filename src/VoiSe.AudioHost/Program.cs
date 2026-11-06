@@ -304,7 +304,8 @@ internal sealed class AudioHostSession : IDisposable
             IsMediaBridgePaused = engine.IsMediaBridgePaused,
             MediaBridgeSourcePeak = engine.MediaBridgeSourcePeak,
             MediaBridgeOutputPeak = engine.MediaBridgeOutputPeak,
-            MediaBridgeError = engine.MediaBridgeError
+            MediaBridgeError = engine.MediaBridgeError,
+            DeepFilterTiming = engine.GetDeepFilterTimingSnapshot()
         };
     }
 

@@ -98,6 +98,10 @@ public sealed class Gate2UnifiedAudioEngine : IAudioSession
                 _mediaBridge.QueuedMs, _virtualMicQueue.DroppedSampleCount, AudioTiming.CaptureMs, AudioTiming.RenderMs);
     }
 
+    public AudioStageTimingSnapshot GetDeepFilterTimingSnapshot() =>
+        _deepFilterNetSuppressor?.GetTimingSnapshot()
+        ?? new AudioStageTimingSnapshot("DeepFilterNet", 0, AudioTiming.CaptureMs, 0, 0, 0, 0, 0, 0);
+
     public bool NoiseSuppressionAvailable => _settings.NoiseSuppressionMode switch
     {
         NoiseSuppressionMode.RnNoise => _rnNoiseSuppressor?.IsAvailable ?? false,
