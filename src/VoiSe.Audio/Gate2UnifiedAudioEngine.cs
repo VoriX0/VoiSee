@@ -27,6 +27,7 @@ public sealed class Gate2UnifiedAudioEngine : IAudioSession
     private double _lastProcessingMs;
     private RnNoiseSuppressionProcessor? _rnNoiseSuppressor;
     private DeepFilterNetSuppressionProcessor? _deepFilterNetSuppressor;
+    private volatile bool _deepFilterFallbackActive;
     private WebRtcEchoCanceller? _echoCanceller;
     private RoomEchoReducer? _roomEchoReducer;
     private EchoReferenceCapture? _echoReferenceCapture;
@@ -101,23 +102,28 @@ public sealed class Gate2UnifiedAudioEngine : IAudioSession
     public bool NoiseSuppressionAvailable => _settings.NoiseSuppressionMode switch
     {
         NoiseSuppressionMode.RnNoise => _rnNoiseSuppressor?.IsAvailable ?? false,
-        NoiseSuppressionMode.DeepFilterNet => _deepFilterNetSuppressor?.IsAvailable ?? false,
+        NoiseSuppressionMode.DeepFilterNet => _deepFilterFallbackActive
+            ? _rnNoiseSuppressor?.IsAvailable ?? false
+            : _deepFilterNetSuppressor?.IsAvailable ?? false,
         _ => true,
     };
 
     public string? NoiseSuppressionError => _settings.NoiseSuppressionMode switch
     {
         NoiseSuppressionMode.RnNoise => _rnNoiseSuppressor?.InitializationError,
-        NoiseSuppressionMode.DeepFilterNet => _deepFilterNetSuppressor?.InitializationError,
+        NoiseSuppressionMode.DeepFilterNet => _deepFilterFallbackActive
+            ? null
+            : _deepFilterNetSuppressor?.InitializationError,
         _ => null,
     };
 
     public string ActiveNoiseSuppressionName => _settings.NoiseSuppressionMode switch
     {
         NoiseSuppressionMode.RnNoise => "RNNoise",
-        NoiseSuppressionMode.DeepFilterNet => "DeepFilterNet",
+        NoiseSuppressionMode.DeepFilterNet => _deepFilterFallbackActive ? "RNNoise (automatic fallback)" : "DeepFilterNet",
         _ => "Off",
     };
+    public bool DeepFilterFallbackActive => _deepFilterFallbackActive;
 
     public bool VoiceMonitorRouteEnabled
     {
@@ -373,13 +379,17 @@ public sealed class Gate2UnifiedAudioEngine : IAudioSession
         lock (_processing)
         {
             if (_disposed) return;
+            var previousNoiseMode = _settings.NoiseSuppressionMode;
+            if (settings.NoiseSuppressionMode != NoiseSuppressionMode.DeepFilterNet
+                || previousNoiseMode != NoiseSuppressionMode.DeepFilterNet)
+                _deepFilterFallbackActive = false;
             _settings = settings;
             SetVoiceMonitorEnabled(settings.VoiceMonitorGain > 0.0001f);
             _rnNoiseSuppressor?.UpdateSettings(
-                settings.NoiseSuppressionMode == NoiseSuppressionMode.RnNoise,
+                settings.NoiseSuppressionMode == NoiseSuppressionMode.RnNoise || _deepFilterFallbackActive,
                 settings.NoiseSuppressionStrength);
             _deepFilterNetSuppressor?.UpdateSettings(
-                settings.NoiseSuppressionMode == NoiseSuppressionMode.DeepFilterNet,
+                settings.NoiseSuppressionMode == NoiseSuppressionMode.DeepFilterNet && !_deepFilterFallbackActive,
                 settings.NoiseSuppressionStrength);
             _processor?.Update(settings);
             _virtualProvider?.UpdateSettings(settings);
@@ -481,7 +491,17 @@ public sealed class Gate2UnifiedAudioEngine : IAudioSession
                         _rnNoiseSuppressor?.ProcessInPlace(targetSamples);
                         break;
                     case NoiseSuppressionMode.DeepFilterNet:
-                        _deepFilterNetSuppressor?.ProcessInPlace(targetSamples);
+                        if (!_deepFilterFallbackActive)
+                        {
+                            _deepFilterNetSuppressor?.ProcessInPlace(targetSamples);
+                            if (_deepFilterNetSuppressor?.IsOverloaded == true)
+                            {
+                                _deepFilterFallbackActive = true;
+                                _rnNoiseSuppressor?.UpdateSettings(true, _settings.NoiseSuppressionStrength);
+                            }
+                        }
+                        if (_deepFilterFallbackActive)
+                            _rnNoiseSuppressor?.ProcessInPlace(targetSamples);
                         break;
                 }
                 _equalizer.Process(targetSamples);

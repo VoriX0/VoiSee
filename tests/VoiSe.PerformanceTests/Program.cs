@@ -10,7 +10,7 @@ double Option(string name, double fallback)
 }
 var seconds = Math.Clamp(Option("--seconds", 5), 1, 120);
 var soakMinutes = Math.Clamp(Option("--soak-minutes", 0), 0, 480);
-var runRoot = Path.GetFullPath(Path.Combine("artifacts", "performance", "14.9.1", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")));
+var runRoot = Path.GetFullPath(Path.Combine("artifacts", "performance", ReadProductVersion(), DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")));
 Directory.CreateDirectory(runRoot);
 var wavePath = Path.Combine(runRoot, "synthetic.wav");
 using (var writer = new WaveFileWriter(wavePath, new WaveFormat(48000, 16, 1)))
@@ -81,6 +81,21 @@ var output = new { Scope = "Synthetic component workload without physical endpoi
     Runtime = Environment.Version.ToString(), LogicalProcessors = Environment.ProcessorCount, Scenarios = reports, Soak = soak };
 File.WriteAllText(Path.Combine(runRoot, "report.json"), JsonSerializer.Serialize(output, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine("PERFORMANCE_REPORT=" + Path.Combine(runRoot, "report.json"));
+
+static string ReadProductVersion()
+{
+    for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+    {
+        var versionFile = Path.Combine(directory.FullName, "VERSION.txt");
+        if (File.Exists(versionFile))
+        {
+            var value = File.ReadAllText(versionFile).Trim();
+            if (System.Text.RegularExpressions.Regex.IsMatch(value, @"^\d+\.\d+\.\d+$")) return value;
+        }
+    }
+
+    return "unknown";
+}
 
 sealed class Pipeline : IDisposable
 {

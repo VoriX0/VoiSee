@@ -39,7 +39,7 @@ public sealed record AudioSessionMuteOperationResult(
 /// <summary>
 /// Produces snapshots of active Windows Core Audio endpoints and render sessions.
 /// It also contains one deliberately narrow diagnostic action: temporarily mute
-/// only Discord render sessions on the VB-CABLE "CABLE Input" endpoint.
+/// only Discord render sessions on the normal VB-CABLE render endpoint.
 /// </summary>
 public sealed class AudioDiagnosticsService : IDisposable
 {
@@ -147,7 +147,7 @@ public sealed class AudioDiagnosticsService : IDisposable
             {
                 using var device = devices[deviceIndex];
                 var friendlyName = SafeRead(() => device.FriendlyName, string.Empty);
-                if (!IsNormalCableInputEndpoint(friendlyName))
+                if (!VirtualCableNamePolicy.IsNormalRenderEndpoint(friendlyName))
                 {
                     continue;
                 }
@@ -379,12 +379,6 @@ public sealed class AudioDiagnosticsService : IDisposable
         {
             // A role can legitimately have no default endpoint.
         }
-    }
-
-    private static bool IsNormalCableInputEndpoint(string friendlyName)
-    {
-        return friendlyName.StartsWith("CABLE Input", StringComparison.OrdinalIgnoreCase)
-               && !friendlyName.StartsWith("CABLE In 16ch", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string BuildSessionKey(string endpointId, AudioSessionControl session, uint processId)

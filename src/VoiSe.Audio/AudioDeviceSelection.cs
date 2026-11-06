@@ -15,8 +15,7 @@ public static class AudioDeviceSelectionPolicy
             && !name.Contains("16ch", StringComparison.OrdinalIgnoreCase)
             && !name.Contains("16 Ch", StringComparison.OrdinalIgnoreCase)
             &&
-            (name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase)
-            || name.Contains("VoiSee Internal", StringComparison.OrdinalIgnoreCase)
+            (VirtualCableNamePolicy.IsNormalRenderEndpoint(name)
             || name.Contains("VB-CABLE", StringComparison.OrdinalIgnoreCase)
             || name.Contains("VB Audio", StringComparison.OrdinalIgnoreCase)
             || name.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase));
@@ -27,7 +26,8 @@ public static class AudioDeviceSelectionPolicy
     {
         var input = requiredInputId is not null ? ById(capture, requiredInputId)
             : Pick(capture, preferences.Input) ?? ByName(capture, "Fifine") ?? capture.FirstOrDefault();
-        var virtualOutput = Pick(render, preferences.VirtualOutput) ?? ByName(render, "CABLE Input");
+        var virtualOutput = Pick(render, preferences.VirtualOutput)
+            ?? render.FirstOrDefault(device => VirtualCableNamePolicy.IsNormalRenderEndpoint(device.FriendlyName));
         if (!IsVirtualCable(virtualOutput)) virtualOutput = render.FirstOrDefault(IsVirtualCable);
         var monitor = requiredMonitorId is not null ? ById(render, requiredMonitorId)
             : Pick(render, preferences.Monitor) ?? ByName(render, "Realtek") ?? render.FirstOrDefault();

@@ -55,12 +55,18 @@ public sealed partial class MainWindow
     {
         var handle = new Thumb { Width = 24, Height = 24, MinWidth = 0, MinHeight = 0, Template = _eqWidthTemplate, ManipulationMode = ManipulationModes.None };
         AutomationProperties.SetName(handle, UiText.L("Text_c1caf8d7"));
+        var grabOffset = 0d;
+        handle.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            var p = e.GetCurrentPoint(EqualizerPlot).Position;
+            grabOffset = p.X - Canvas.GetLeft(handle) - 12;
+        }), true);
         handle.DragStarted += (_, _) => _equalizerHistory?.BeginGesture();
         handle.DragCompleted += (_, _) => EndEqualizerGesture();
         handle.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
             if (handle.IsDragging)
-                ChangeEqualizerWidth(e.GetCurrentPoint(EqualizerPlot).Position.X);
+                ChangeEqualizerWidth(e.GetCurrentPoint(EqualizerPlot).Position.X - grabOffset);
         }), true);
         return handle;
     }

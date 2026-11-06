@@ -17,6 +17,13 @@ public static class Program
     {
         try
         {
+            AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+                StartupLog.Write("AppDomain unhandled exception: " + eventArgs.ExceptionObject);
+            TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
+            {
+                StartupLog.Write("Unobserved task exception: " + eventArgs.Exception);
+                eventArgs.SetObserved();
+            };
             StartupLog.Write("Program.Main started.");
             if (VirtualCableCommand.TryRun(args, out var commandExitCode))
             {

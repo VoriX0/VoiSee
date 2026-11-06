@@ -2174,4 +2174,7 @@ WASAPI targets: {0}/{1} ms; mic drops: {2}</value>
   </data>
   <data name="UnsavedChanges" xml:space="preserve"><value>Some changes could not be saved</value></data>
   <data name="RetrySave" xml:space="preserve"><value>Retry saving</value></data>
+  <data name="DeepFilterFallbackActive" xml:space="preserve">
+    <value>DeepFilterNet cannot keep up in real time. VoiSee switched to RNNoise automatically.</value>
+  </data>
 </root>

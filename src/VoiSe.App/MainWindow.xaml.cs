@@ -184,6 +184,9 @@ public sealed partial class MainWindow : Window
         _themeManager = new ThemeManager(_settingsStore.DataDirectory);
         _library = _libraryStore.Load();
         InitializeComponent();
+        Title = AppVersionInfo.ProductName;
+        TitleBarVersionTextBlock.Text = AppVersionInfo.ProductName;
+        MainTitle.Text = AppVersionInfo.ProductName;
         _persistence.Changed += UpdatePersistenceStatus;
         _settingsSaveTimer.Tick += OnSettingsSaveTimerTick;
         InitializeLanguageSelection();
@@ -248,7 +251,7 @@ public sealed partial class MainWindow : Window
         };
         _discordCableSessionIsolationTimer.Tick += OnDiscordCableSessionIsolationTimerTick;
 
-        AppendLog("VoiSee Version 14.9.1 UI started.");
+        AppendLog($"{AppVersionInfo.ProductName} UI started.");
         AppendLog($"Settings path: {_settingsStore.SettingsPath}");
 
         var isolationResult = _discordCableSessionIsolationService.Enable();
@@ -2558,6 +2561,24 @@ public sealed partial class MainWindow : Window
         return _logBuffer.Length == 0 ? UiText.L("No_log_entries_yet_985ed983") : _logBuffer.ToString();
     }
 
+    private string GetDiagnosticLogText()
+    {
+        var text = new StringBuilder();
+        text.AppendLine(AppVersionInfo.ProductName);
+        text.AppendLine($"OS: {RuntimeInformation.OSDescription}");
+        text.AppendLine($"Architecture: process={RuntimeInformation.ProcessArchitecture}; OS={RuntimeInformation.OSArchitecture}");
+        text.AppendLine($"Runtime: {RuntimeInformation.FrameworkDescription}");
+        text.AppendLine($"Processors: {Environment.ProcessorCount}; PID: {Environment.ProcessId}");
+        text.AppendLine();
+        text.AppendLine("=== APPLICATION LOG ===");
+        text.AppendLine(GetApplicationLogText());
+        text.AppendLine("=== STARTUP AND UI FAILURES ===");
+        text.AppendLine(StartupLog.ReadStartupLog());
+        text.AppendLine("=== AUDIO HOST ===");
+        text.AppendLine(StartupLog.ReadAudioHostLog());
+        return text.ToString();
+    }
+
     private void RefreshAdvancedLogViewer(bool scrollToEnd)
     {
         if (_advancedLogTextBlock is null)
@@ -2580,7 +2601,7 @@ public sealed partial class MainWindow : Window
             var picker = new FileSavePicker
             {
                 SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-                SuggestedFileName = $"VoiSee-log-{DateTime.Now:yyyyMMdd-HHmmss}"
+                SuggestedFileName = $"VoiSee-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}"
             };
             picker.FileTypeChoices.Add(UiText.L("Text_file_0eaa5cb3"), new List<string> { ".txt" });
             InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
@@ -2590,7 +2611,7 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            await File.WriteAllTextAsync(file.Path, GetApplicationLogText(), Encoding.UTF8);
+            await File.WriteAllTextAsync(file.Path, GetDiagnosticLogText(), Encoding.UTF8);
             AppendLog($"Application log exported: {file.Path}");
         }
         catch (Exception ex)
@@ -6804,6 +6825,7 @@ public sealed partial class MainWindow : Window
             : NoiseSuppressionStrengthSlider.Value == 0 ? UiText.L("0_ce66540d")
             : _engine is null ? UiText.L("Text_f884719a")
             : !active ? UiText.L("Text_669172d3") + UiText.ErrorMessage(_engine.NoiseSuppressionError ?? UiText.L("Text_fcad8a79"))
+            : _engine.DeepFilterFallbackActive ? UiText.L("DeepFilterFallbackActive")
             : UiText.L("0_63926916", GetNoiseSuppressionDisplayName(mode));
 
         if (NoiseSuppressionActiveIndicator is not null)
@@ -7275,19 +7297,17 @@ public sealed partial class MainWindow : Window
 
         var titleStack = new StackPanel { Spacing = 0, VerticalAlignment = VerticalAlignment.Center };
         ToolTipService.SetToolTip(titleStack, GetEffectDisplayName(effectKey) + "\n" + GetEffectParameterLabel(effectKey));
-        titleStack.Children.Add(new TextBlock
+        titleStack.Children.Add(new OverflowMarqueeText
         {
             Text = GetEffectDisplayName(effectKey),
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontSize = 12.5,
-            TextWrapping = TextWrapping.Wrap
+            TextFontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextFontSize = 12.5
         });
-        titleStack.Children.Add(new TextBlock
+        titleStack.Children.Add(new OverflowMarqueeText
         {
             Text = GetEffectParameterLabel(effectKey),
-            FontSize = 9.5,
-            Opacity = 0.52,
-            TextTrimming = TextTrimming.CharacterEllipsis
+            TextFontSize = 9.5,
+            TextOpacity = 0.52
         });
         Grid.SetColumn(titleStack, 3);
         row.Children.Add(titleStack);
@@ -7859,32 +7879,19 @@ public sealed partial class MainWindow : Window
 
         var textStack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         ToolTipService.SetToolTip(textStack, GetEffectDisplayName(effectKey) + "\n" + GetEffectLibraryDescription(effectKey));
-        textStack.Children.Add(new TextBlock
+        textStack.Children.Add(new OverflowMarqueeText
         {
             Text = GetEffectDisplayName(effectKey),
-            FontSize = 12.5,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextTrimming = TextTrimming.CharacterEllipsis
+            TextFontSize = 12.5,
+            TextFontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         });
-        textStack.Children.Add(new TextBlock
+        textStack.Children.Add(new OverflowMarqueeText
         {
             Text = GetEffectLibraryDescription(effectKey),
-            FontSize = 9.5,
-            Opacity = 0.55,
-            TextTrimming = TextTrimming.CharacterEllipsis
+            TextFontSize = 9.5,
+            TextOpacity = 0.55
         });
         Grid.SetColumn(textStack, 2);
-        // Reveal long translations on demand without continuous animation work.
-        textStack.PointerEntered += (_, _) =>
-        {
-            foreach (var child in textStack.Children.OfType<TextBlock>())
-                child.TextWrapping = TextWrapping.Wrap;
-        };
-        textStack.PointerExited += (_, _) =>
-        {
-            foreach (var child in textStack.Children.OfType<TextBlock>())
-                child.TextWrapping = TextWrapping.NoWrap;
-        };
         row.Children.Add(textStack);
 
         var addButton = new Button
@@ -8239,8 +8246,16 @@ public sealed partial class MainWindow : Window
     }
 
     private string? _lastSoundPlaybackError;
+    private bool _lastDeepFilterFallbackStatus;
     private void OnTimelineTimerTick(object? sender, object e)
     {
+        var deepFilterFallbackStatus = _engine?.DeepFilterFallbackActive == true;
+        if (deepFilterFallbackStatus != _lastDeepFilterFallbackStatus)
+        {
+            _lastDeepFilterFallbackStatus = deepFilterFallbackStatus;
+            UpdateNoiseSuppressionUi();
+        }
+
         var playbackError = _engine?.SoundPlaybackError;
         if (playbackError is not null && playbackError != _lastSoundPlaybackError)
         { _lastSoundPlaybackError = playbackError; AppendLog("Sound decoder error: " + playbackError); }
@@ -10947,23 +10962,21 @@ public sealed partial class MainWindow : Window
         grid.Children.Add(iconHost);
 
         var details = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-        details.Children.Add(new TextBlock
+        details.Children.Add(new OverflowMarqueeText
         {
             Text = preset.Name,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            FontSize = 13
+            TextFontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            TextFontSize = 13
         });
         var effectCount = preset.EffectOrder?.Count ?? 0;
         var subtitle = string.IsNullOrWhiteSpace(preset.PresetHotkey)
             ? UiText.L("0_effect_1_db8c979f", effectCount, (effectCount == 1 ? string.Empty : "s"))
             : UiText.L("0_effects_1_20828fa9", effectCount, preset.PresetHotkey);
-        details.Children.Add(new TextBlock
+        details.Children.Add(new OverflowMarqueeText
         {
             Text = subtitle,
-            FontSize = 10,
-            Opacity = 0.58,
-            TextTrimming = TextTrimming.CharacterEllipsis
+            TextFontSize = 10,
+            TextOpacity = 0.58
         });
         Grid.SetColumn(details, 1);
         grid.Children.Add(details);
