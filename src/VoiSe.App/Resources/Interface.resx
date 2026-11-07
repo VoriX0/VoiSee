@@ -2206,4 +2206,36 @@
   <data name="EffectDescription_Granular" xml:space="preserve"><value>Разрезает голос на короткие повторяющиеся частицы.</value></data>
   <data name="EffectDescription_Synth" xml:space="preserve"><value>Следящий за высотой голоса электронный синтезатор.</value></data>
   <data name="EffectDescription_Resonator" xml:space="preserve"><value>Добавляет настроенный металлический резонанс.</value></data>
+  <data name="Effect_AutoTune" xml:space="preserve"><value>Автотюн</value></data>
+  <data name="EffectDescription_AutoTune" xml:space="preserve"><value>Подтягивает высоту голоса к выбранной ноте.</value></data>
+  <data name="Effect_Monotone" xml:space="preserve"><value>Монотон</value></data>
+  <data name="EffectDescription_Monotone" xml:space="preserve"><value>Удерживает речь около одной выбранной ноты.</value></data>
+  <data name="Effect_Growl" xml:space="preserve"><value>Гроул</value></data>
+  <data name="EffectDescription_Growl" xml:space="preserve"><value>Добавляет низкий горловой рык и субгармоники.</value></data>
+  <data name="Effect_VocalFry" xml:space="preserve"><value>Вокальный фрай</value></data>
+  <data name="EffectDescription_VocalFry" xml:space="preserve"><value>Добавляет скрипучие нерегулярные импульсы связок.</value></data>
+  <data name="Effect_Chopper" xml:space="preserve"><value>Чоппер</value></data>
+  <data name="EffectDescription_Chopper" xml:space="preserve"><value>Ритмично разрезает голос жёстким затвором.</value></data>
+  <data name="Effect_VowelMorph" xml:space="preserve"><value>Морфинг гласных</value></data>
+  <data name="EffectDescription_VowelMorph" xml:space="preserve"><value>Перестраивает резонансы голоса под выбранную гласную.</value></data>
+  <data name="Effect_AutoWah" xml:space="preserve"><value>Авто-вау</value></data>
+  <data name="EffectDescription_AutoWah" xml:space="preserve"><value>Двигает резонансный фильтр вслед за громкостью речи.</value></data>
+  <data name="Effect_FrequencyShift" xml:space="preserve"><value>Сдвиг частот</value></data>
+  <data name="EffectDescription_FrequencyShift" xml:space="preserve"><value>Сдвигает спектр на постоянное число герц.</value></data>
+  <data name="Effect_SpectralFreeze" xml:space="preserve"><value>Спектральная заморозка</value></data>
+  <data name="EffectDescription_SpectralFreeze" xml:space="preserve"><value>Удерживает короткий снимок тембра под текущей речью.</value></data>
+  <data name="Effect_SpectralBlur" xml:space="preserve"><value>Спектральное размытие</value></data>
+  <data name="EffectDescription_SpectralBlur" xml:space="preserve"><value>Размывает гармоники в мягкий призрачный фон.</value></data>
+  <data name="Effect_Glitch" xml:space="preserve"><value>Глитч</value></data>
+  <data name="EffectDescription_Glitch" xml:space="preserve"><value>Создаёт случайные микроповторы, перестановки и провалы.</value></data>
+  <data name="Effect_BadConnection" xml:space="preserve"><value>Плохая связь</value></data>
+  <data name="EffectDescription_BadConnection" xml:space="preserve"><value>Имитирует кодек, потерю пакетов и цифровые артефакты.</value></data>
+  <data name="Effect_Cassette" xml:space="preserve"><value>Кассета</value></data>
+  <data name="EffectDescription_Cassette" xml:space="preserve"><value>Добавляет ленточное насыщение, шум и плавание скорости.</value></data>
+  <data name="Effect_Shimmer" xml:space="preserve"><value>Шиммер</value></data>
+  <data name="EffectDescription_Shimmer" xml:space="preserve"><value>Подмешивает поднятый по высоте хвост реверберации.</value></data>
+  <data name="Effect_Mutation" xml:space="preserve"><value>Мутация</value></data>
+  <data name="EffectDescription_Mutation" xml:space="preserve"><value>Постоянно изменяет тембр, высоту и резонансы.</value></data>
+  <data name="Effect_Environment" xml:space="preserve"><value>Окружение</value></data>
+  <data name="EffectDescription_Environment" xml:space="preserve"><value>Помещает голос в выбранное виртуальное помещение.</value></data>
 </root>

@@ -74,6 +74,8 @@ public sealed partial class MainWindow : Window
     private List<string> _effectChainOrder => _voiceState.Order;
     private readonly Dictionary<string, Slider> _activeEffectSliders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TextBox> _activeEffectTextBoxes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Slider> _activeEffectParameterSliders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ComboBox> _activeEffectParameterChoices = new(StringComparer.OrdinalIgnoreCase);
     private bool _syncingEffectCardControls;
     private HashSet<string> _bypassedEffectKeys => _voiceState.BypassedEffects;
     private bool _effectChainBypassed { get => _voiceState.Bypassed; set => _voiceState.Bypassed = value; }
@@ -6429,7 +6431,7 @@ public sealed partial class MainWindow : Window
             VoiceGainDb = (float)MapCentered(GetEffectiveEffectValue("VoiceGain"), 0, -24, 18),
             GateThresholdDb = (float)MapCentered(gateValue, -45, -80, -15),
             CompressorThresholdDb = (float)MapCentered(compressorValue, -24, -60, -6),
-            CompressorRatio = (float)MapCentered(compressorValue, 4, 1.5, 16),
+            CompressorRatio = (float)GetActiveEffectParameterValue(VoiceEffectCatalog.ParameterKey("Compressor", "Ratio"), 3),
             PitchSemitones = ToPitchSemitones(GetEffectiveEffectValue("Pitch")),
             FormantShiftSemitones = ToFormantSemitones(GetEffectiveEffectValue("Formant")),
             BassAmount = ToEffectAmount(GetEffectiveEffectValue("Bass")),
@@ -6464,6 +6466,9 @@ public sealed partial class MainWindow : Window
             ExtendedEffectAmounts = VoiceEffectCatalog.Extended.ToDictionary(
                 effect => effect.Kind,
                 effect => ToEffectAmount(GetEffectiveEffectValue(effect.Id))),
+            EffectParameters = VoiceEffectCatalog.All
+                .SelectMany(effect => effect.Parameters.Select(parameter => (Key: VoiceEffectCatalog.ParameterKey(effect.Id, parameter.Id), parameter.DefaultValue)))
+                .ToDictionary(item => item.Key, item => (float)GetActiveEffectParameterValue(item.Key, item.DefaultValue), StringComparer.OrdinalIgnoreCase),
             GateEnabled = IsEffectEnabledInSignalPath("Gate"),
             CompressorEnabled = IsEffectEnabledInSignalPath("Compressor"),
             LimiterEnabled = true,
@@ -7148,6 +7153,8 @@ public sealed partial class MainWindow : Window
 
         _activeEffectSliders.Clear();
         _activeEffectTextBoxes.Clear();
+        _activeEffectParameterSliders.Clear();
+        _activeEffectParameterChoices.Clear();
         EffectChainCardsPanel.Children.Clear();
 
         var rebuiltCards = new Dictionary<string, Border>(StringComparer.OrdinalIgnoreCase);
@@ -7400,7 +7407,12 @@ public sealed partial class MainWindow : Window
         deleteButton.Click += OnRemoveEffectCardClick;
         Grid.SetColumn(deleteButton, 7);
         row.Children.Add(deleteButton);
-        card.Child = row;
+        var cardContent = new StackPanel { Spacing = 7 };
+        cardContent.Children.Add(row);
+        var descriptor = VoiceEffectCatalog.Get(effectKey);
+        foreach (var parameter in descriptor.Parameters)
+            cardContent.Children.Add(CreateEffectParameterControl(effectKey, parameter));
+        card.Child = cardContent;
 
         var insertMarker = new Border
         {
@@ -7457,6 +7469,139 @@ public sealed partial class MainWindow : Window
         _activeEffectTextBoxes[effectKey] = valueBox;
         return container;
     }
+
+    private FrameworkElement CreateEffectParameterControl(string effectKey, VoiceEffectParameterDescriptor parameter)
+    {
+        var key = VoiceEffectCatalog.ParameterKey(effectKey, parameter.Id);
+        var value = GetActiveEffectParameterValue(key, parameter.DefaultValue);
+        var row = new Grid { ColumnSpacing = 8, Margin = new Thickness(110, 0, 0, 0) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+        row.Children.Add(new TextBlock
+        {
+            Text = GetEffectParameterDisplayName(parameter.Id),
+            FontSize = 11,
+            Opacity = 0.68,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        if (parameter.Control == VoiceEffectParameterControl.Choice)
+        {
+            var choice = new ComboBox
+            {
+                Tag = key,
+                MinWidth = 110,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                SelectedIndex = (int)Clamp(Math.Round(value), parameter.Minimum, parameter.Maximum),
+                Style = Application.Current.Resources["VoiSee.Style.ComboBox"] as Style
+            };
+            foreach (var option in parameter.Choices ?? Array.Empty<string>()) choice.Items.Add(GetEffectChoiceDisplayName(option));
+            choice.SelectionChanged += OnActiveEffectParameterChoiceChanged;
+            Grid.SetColumn(choice, 1);
+            Grid.SetColumnSpan(choice, 2);
+            row.Children.Add(choice);
+            _activeEffectParameterChoices[key] = choice;
+        }
+        else
+        {
+            var valueText = new TextBlock
+            {
+                Text = Math.Round(value).ToString(),
+                FontSize = 11,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+                Tag = key
+            };
+            var slider = new Slider
+            {
+                Tag = (key, valueText),
+                Minimum = parameter.Minimum,
+                Maximum = parameter.Maximum,
+                Value = Clamp(value, parameter.Minimum, parameter.Maximum),
+                StepFrequency = 1,
+                Style = Application.Current.Resources["VoiSee.Style.Slider"] as Style
+            };
+            slider.ValueChanged += OnActiveEffectParameterSliderChanged;
+            Grid.SetColumn(slider, 1);
+            row.Children.Add(slider);
+            Grid.SetColumn(valueText, 2);
+            row.Children.Add(valueText);
+            _activeEffectParameterSliders[key] = slider;
+        }
+        return row;
+    }
+
+    private double GetActiveEffectParameterValue(string key, double fallback) =>
+        _activeEffectValues.TryGetValue(key, out var value) ? value : fallback;
+
+    private void OnActiveEffectParameterSliderChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncingEffectCardControls || sender is not Slider { Tag: ValueTuple<string, TextBlock> tag }) return;
+        _activeEffectValues[tag.Item1] = e.NewValue;
+        tag.Item2.Text = Math.Round(e.NewValue).ToString();
+        _lastAppliedVoicePresetName = null;
+        ScheduleVoiceSettingsApply();
+    }
+
+    private void OnActiveEffectParameterChoiceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingEffectCardControls || sender is not ComboBox { Tag: string key } choice || choice.SelectedIndex < 0) return;
+        _activeEffectValues[key] = choice.SelectedIndex;
+        _lastAppliedVoicePresetName = null;
+        ScheduleVoiceSettingsApply();
+    }
+
+    private static string GetEffectParameterDisplayName(string id)
+    {
+        var russian = UiText.LanguageCode == "ru";
+        return id switch
+        {
+            "Release" => russian ? "Отпускание" : "Release",
+            "Ratio" => russian ? "Сжатие" : "Ratio",
+            "Attack" => russian ? "Атака" : "Attack",
+            "Smoothness" => russian ? "Плавность" : "Smoothness",
+            "Resonance" => russian ? "Резонанс" : "Resonance",
+            "Frequency" => russian ? "Частота" : "Frequency",
+            "Tone" => russian ? "Тон" : "Tone",
+            "Rate" => russian ? "Скорость" : "Rate",
+            "Delay" => russian ? "Задержка" : "Delay",
+            "Feedback" => russian ? "Повторы" : "Feedback",
+            "RoomSize" or "Size" => russian ? "Размер" : "Size",
+            "Damping" => russian ? "Затухание" : "Damping",
+            "Noise" => russian ? "Шум" : "Noise",
+            "Resolution" => russian ? "Разрядность" : "Resolution",
+            "Motion" => russian ? "Движение" : "Motion",
+            "Naturalness" => russian ? "Естественность" : "Naturalness",
+            "Tail" => russian ? "Хвост" : "Tail",
+            "Fragment" => russian ? "Фрагмент" : "Fragment",
+            "Metal" => russian ? "Металл" : "Metal",
+            "Bandwidth" => russian ? "Полоса" : "Bandwidth",
+            "Carrier" => russian ? "Несущая" : "Carrier",
+            "Depth" => russian ? "Глубина" : "Depth",
+            "Breath" => russian ? "Дыхание" : "Breath",
+            "Octave" => russian ? "Октава" : "Octave",
+            "Interval" => russian ? "Интервал" : "Interval",
+            "Voices" => russian ? "Голоса" : "Voices",
+            "Note" => russian ? "Нота" : "Note",
+            "Speed" => russian ? "Скорость коррекции" : "Correction speed",
+            "Throat" => russian ? "Гортань" : "Throat",
+            "Crackle" => russian ? "Треск" : "Crackle",
+            "Vowel" => russian ? "Гласная" : "Vowel",
+            "Sensitivity" => russian ? "Чувствительность" : "Sensitivity",
+            "Shift" => russian ? "Сдвиг" : "Shift",
+            "Hold" => russian ? "Удержание" : "Hold",
+            "Blur" => russian ? "Размытие" : "Blur",
+            "Wear" => russian ? "Износ" : "Wear",
+            "Room" => russian ? "Помещение" : "Room",
+            _ => id
+        };
+    }
+
+    private static string GetEffectChoiceDisplayName(string value) => UiText.LanguageCode == "ru" ? value switch
+    {
+        "Studio" => "Студия", "Bathroom" => "Ванная", "Cathedral" => "Собор", "Tunnel" => "Тоннель", "Canyon" => "Каньон", _ => value
+    } : value;
 
     private async Task AnimateEffectCardShiftAsync(Border container, double startOffsetY)
     {
@@ -7572,6 +7717,22 @@ public sealed partial class MainWindow : Window
             "Granular" => "⠿",
             "Synth" => "⌁",
             "Resonator" => "◎",
+            "AutoTune" => "♯",
+            "Monotone" => "━",
+            "Growl" => "♜",
+            "VocalFry" => "≋",
+            "Chopper" => "▥",
+            "VowelMorph" => "A↔",
+            "AutoWah" => "◒",
+            "FrequencyShift" => "⇅",
+            "SpectralFreeze" => "❄",
+            "SpectralBlur" => "◌",
+            "Glitch" => "⌁",
+            "BadConnection" => "⌁",
+            "Cassette" => "▣",
+            "Shimmer" => "✧",
+            "Mutation" => "⟲",
+            "Environment" => "⌂",
             _ => "●"
         };
     }
@@ -7619,6 +7780,9 @@ public sealed partial class MainWindow : Window
             "Overdrive" or "Fuzz" => UiText.L("Drive_6312b4b9"),
             "Octaver" or "Harmonizer" => UiText.L("Transformation_cf2a6337"),
             "Reverse" or "Granular" or "Synth" or "Resonator" => UiText.L("Intensity_a6d01dcf"),
+            "AutoTune" or "Monotone" => UiText.L("Transformation_cf2a6337"),
+            "Growl" or "VocalFry" or "Chopper" or "VowelMorph" or "AutoWah" or "FrequencyShift"
+                or "SpectralFreeze" or "SpectralBlur" or "Glitch" or "BadConnection" or "Cassette" or "Shimmer" or "Mutation" or "Environment" => UiText.L("Intensity_a6d01dcf"),
             _ => UiText.L("Amount_49e96d7c")
         };
     }
@@ -7695,6 +7859,8 @@ public sealed partial class MainWindow : Window
     {
         if (_effectChainOrder.RemoveAll(key => string.Equals(key, effectKey, StringComparison.OrdinalIgnoreCase)) == 0) return;
         _activeEffectValues.Remove(effectKey);
+        foreach (var parameter in VoiceEffectCatalog.Get(effectKey).Parameters)
+            _activeEffectValues.Remove(VoiceEffectCatalog.ParameterKey(effectKey, parameter.Id));
         _bypassedEffectKeys.Remove(effectKey);
         if (string.Equals(_previewEffectKey, effectKey, StringComparison.OrdinalIgnoreCase)) ClearEffectPreview(restoreValue: true);
         RebuildEffectChainCards();
@@ -7818,9 +7984,9 @@ public sealed partial class MainWindow : Window
         EffectLibraryListView.Items.Clear();
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Utility", "VoiceGain"));
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Dynamics", "Gate", "Compressor"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Tone", "Pitch", "Formant", "Bass", "Treble", "Telephone", "Nasal", "Hollow"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Space", "Tremolo", "Echo", "Reverb", "Chorus", "Flanger", "Phaser", "Vibrato", "Doubler", "Ensemble", "Space", "Cave"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "Radio", "BitCrusher", "Alien", "RingMod", "Chipmunk", "Giant", "Ghost", "Stutter", "Wobbly", "GenderMale", "GenderFemale", "Possessed", "Megaphone", "Helicopter", "Cyborg", "BrokenRadio", "Vocoder", "Underwater", "Whisper", "Overdrive", "Fuzz", "Octaver", "Harmonizer", "Reverse", "Granular", "Synth", "Resonator"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Tone", "Pitch", "Formant", "Bass", "Treble", "Telephone", "Nasal", "Hollow", "AutoTune", "Monotone", "VowelMorph", "FrequencyShift"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Space", "Tremolo", "Echo", "Reverb", "Chorus", "Flanger", "Phaser", "Vibrato", "Doubler", "Ensemble", "Space", "Cave", "Shimmer", "SpectralBlur", "Environment"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "Radio", "BitCrusher", "Alien", "RingMod", "Chipmunk", "Giant", "Ghost", "Stutter", "Wobbly", "GenderMale", "GenderFemale", "Possessed", "Megaphone", "Helicopter", "Cyborg", "BrokenRadio", "Vocoder", "Underwater", "Whisper", "Overdrive", "Fuzz", "Octaver", "Harmonizer", "Reverse", "Granular", "Synth", "Resonator", "Growl", "VocalFry", "Chopper", "AutoWah", "SpectralFreeze", "Glitch", "BadConnection", "Cassette", "Mutation"));
         ApplyEffectLibraryFilter();
     }
 
@@ -8012,6 +8178,22 @@ public sealed partial class MainWindow : Window
             "Granular" => UiText.L("EffectDescription_Granular"),
             "Synth" => UiText.L("EffectDescription_Synth"),
             "Resonator" => UiText.L("EffectDescription_Resonator"),
+            "AutoTune" => UiText.L("EffectDescription_AutoTune"),
+            "Monotone" => UiText.L("EffectDescription_Monotone"),
+            "Growl" => UiText.L("EffectDescription_Growl"),
+            "VocalFry" => UiText.L("EffectDescription_VocalFry"),
+            "Chopper" => UiText.L("EffectDescription_Chopper"),
+            "VowelMorph" => UiText.L("EffectDescription_VowelMorph"),
+            "AutoWah" => UiText.L("EffectDescription_AutoWah"),
+            "FrequencyShift" => UiText.L("EffectDescription_FrequencyShift"),
+            "SpectralFreeze" => UiText.L("EffectDescription_SpectralFreeze"),
+            "SpectralBlur" => UiText.L("EffectDescription_SpectralBlur"),
+            "Glitch" => UiText.L("EffectDescription_Glitch"),
+            "BadConnection" => UiText.L("EffectDescription_BadConnection"),
+            "Cassette" => UiText.L("EffectDescription_Cassette"),
+            "Shimmer" => UiText.L("EffectDescription_Shimmer"),
+            "Mutation" => UiText.L("EffectDescription_Mutation"),
+            "Environment" => UiText.L("EffectDescription_Environment"),
             _ => string.Empty
         };
     }
@@ -8075,9 +8257,10 @@ public sealed partial class MainWindow : Window
         {
             "VoiceGain" => "Utility",
             "Gate" or "Compressor" => "Dynamics",
-            "Pitch" or "Formant" or "Bass" or "Treble" or "Telephone" or "Nasal" or "Hollow" => "Tone",
+            "Pitch" or "Formant" or "Bass" or "Treble" or "Telephone" or "Nasal" or "Hollow"
+                or "AutoTune" or "Monotone" or "VowelMorph" or "FrequencyShift" => "Tone",
             "Echo" or "Reverb" or "Tremolo" or "Chorus" or "Flanger" or "Phaser" or "Vibrato" or "Doubler"
-                or "Ensemble" or "Space" or "Cave" => "Space",
+                or "Ensemble" or "Space" or "Cave" or "Shimmer" or "SpectralBlur" or "Environment" => "Space",
             _ => "Special"
         };
     }
@@ -8159,6 +8342,13 @@ public sealed partial class MainWindow : Window
                 : range.DefaultValue;
             _effectChainOrder.Add(effectKey);
             _activeEffectValues[effectKey] = value;
+            foreach (var parameter in VoiceEffectCatalog.Get(effectKey).Parameters)
+            {
+                var key = VoiceEffectCatalog.ParameterKey(effectKey, parameter.Id);
+                _activeEffectValues[key] = storedValues.TryGetValue(key, out var storedParameter) && double.IsFinite(storedParameter)
+                    ? Clamp(storedParameter, VoiceValueMin, VoiceValueMax)
+                    : parameter.DefaultValue;
+            }
         }
 
         _bypassedEffectKeys.UnionWith((_settings.ActiveVoiceBypassedEffects ?? new()).Where(id => _effectChainOrder.Contains(id)));
@@ -9020,6 +9210,13 @@ public sealed partial class MainWindow : Window
                 value = Clamp(value, VoiceValueMin, VoiceValueMax);
                 _effectChainOrder.Add(effectKey);
                 _activeEffectValues[effectKey] = value;
+                foreach (var parameter in VoiceEffectCatalog.Get(effectKey).Parameters)
+                {
+                    var key = VoiceEffectCatalog.ParameterKey(effectKey, parameter.Id);
+                    _activeEffectValues[key] = sliders.TryGetValue(key, out var storedParameter) && double.IsFinite(storedParameter)
+                        ? Clamp(storedParameter, VoiceValueMin, VoiceValueMax)
+                        : parameter.DefaultValue;
+                }
             }
             RebuildEffectChainCards();
         }

@@ -22,6 +22,14 @@ internal static class VoicePresetSnapshot
             result.Sliders[effect.Id] = modern
                 ? Math.Clamp(value, VoiceEffectCatalog.ExperimentalMinimum, VoiceEffectCatalog.ExperimentalMaximum)
                 : Math.Clamp(value, effect.Minimum, effect.Maximum);
+            foreach (var parameter in effect.Parameters)
+            {
+                var key = VoiceEffectCatalog.ParameterKey(effect.Id, parameter.Id);
+                var parameterValue = values.TryGetValue(key, out var storedParameter) && double.IsFinite(storedParameter)
+                    ? storedParameter
+                    : parameter.DefaultValue;
+                result.Sliders[key] = Math.Clamp(parameterValue, VoiceEffectCatalog.ExperimentalMinimum, VoiceEffectCatalog.ExperimentalMaximum);
+            }
         }
         result.BypassedEffects = (source.BypassedEffects ?? new()).Where(id => result.EffectOrder.Contains(id, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return result;

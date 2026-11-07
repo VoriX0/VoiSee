@@ -2206,4 +2206,36 @@ WASAPI targets: {0}/{1} ms; mic drops: {2}</value>
   <data name="EffectDescription_Granular" xml:space="preserve"><value>Cuts the voice into short repeating particles.</value></data>
   <data name="EffectDescription_Synth" xml:space="preserve"><value>An electronic synthesizer that follows vocal pitch.</value></data>
   <data name="EffectDescription_Resonator" xml:space="preserve"><value>Adds a tuned metallic resonance.</value></data>
+  <data name="Effect_AutoTune" xml:space="preserve"><value>Auto-Tune</value></data>
+  <data name="EffectDescription_AutoTune" xml:space="preserve"><value>Pulls vocal pitch toward the selected note.</value></data>
+  <data name="Effect_Monotone" xml:space="preserve"><value>Monotone</value></data>
+  <data name="EffectDescription_Monotone" xml:space="preserve"><value>Keeps speech close to one selected note.</value></data>
+  <data name="Effect_Growl" xml:space="preserve"><value>Growl</value></data>
+  <data name="EffectDescription_Growl" xml:space="preserve"><value>Adds a low throat growl and subharmonics.</value></data>
+  <data name="Effect_VocalFry" xml:space="preserve"><value>Vocal fry</value></data>
+  <data name="EffectDescription_VocalFry" xml:space="preserve"><value>Adds irregular creaky vocal-fold pulses.</value></data>
+  <data name="Effect_Chopper" xml:space="preserve"><value>Chopper</value></data>
+  <data name="EffectDescription_Chopper" xml:space="preserve"><value>Rhythmically cuts the voice with a hard gate.</value></data>
+  <data name="Effect_VowelMorph" xml:space="preserve"><value>Vowel morph</value></data>
+  <data name="EffectDescription_VowelMorph" xml:space="preserve"><value>Reshapes vocal resonances toward a selected vowel.</value></data>
+  <data name="Effect_AutoWah" xml:space="preserve"><value>Auto-wah</value></data>
+  <data name="EffectDescription_AutoWah" xml:space="preserve"><value>Moves a resonant filter with speech loudness.</value></data>
+  <data name="Effect_FrequencyShift" xml:space="preserve"><value>Frequency shift</value></data>
+  <data name="EffectDescription_FrequencyShift" xml:space="preserve"><value>Moves the spectrum by a fixed number of hertz.</value></data>
+  <data name="Effect_SpectralFreeze" xml:space="preserve"><value>Spectral freeze</value></data>
+  <data name="EffectDescription_SpectralFreeze" xml:space="preserve"><value>Holds a short timbre snapshot beneath current speech.</value></data>
+  <data name="Effect_SpectralBlur" xml:space="preserve"><value>Spectral blur</value></data>
+  <data name="EffectDescription_SpectralBlur" xml:space="preserve"><value>Smears harmonics into a soft ghostly background.</value></data>
+  <data name="Effect_Glitch" xml:space="preserve"><value>Glitch</value></data>
+  <data name="EffectDescription_Glitch" xml:space="preserve"><value>Creates random micro-repeats, rearrangements and dropouts.</value></data>
+  <data name="Effect_BadConnection" xml:space="preserve"><value>Bad connection</value></data>
+  <data name="EffectDescription_BadConnection" xml:space="preserve"><value>Emulates codec damage, packet loss and digital artifacts.</value></data>
+  <data name="Effect_Cassette" xml:space="preserve"><value>Cassette</value></data>
+  <data name="EffectDescription_Cassette" xml:space="preserve"><value>Adds tape saturation, hiss and speed instability.</value></data>
+  <data name="Effect_Shimmer" xml:space="preserve"><value>Shimmer</value></data>
+  <data name="EffectDescription_Shimmer" xml:space="preserve"><value>Blends a pitch-raised reverberation tail.</value></data>
+  <data name="Effect_Mutation" xml:space="preserve"><value>Mutation</value></data>
+  <data name="EffectDescription_Mutation" xml:space="preserve"><value>Continuously changes timbre, pitch and resonance.</value></data>
+  <data name="Effect_Environment" xml:space="preserve"><value>Environment</value></data>
+  <data name="EffectDescription_Environment" xml:space="preserve"><value>Places the voice inside a selected virtual room.</value></data>
 </root>

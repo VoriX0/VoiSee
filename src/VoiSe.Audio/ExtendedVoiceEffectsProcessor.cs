@@ -51,6 +51,9 @@ internal sealed class ExtendedVoiceEffectsProcessor
     private readonly int[] _resonatorIndex = new int[Channels];
     private double _underwaterPhase;
     private uint _noiseState = 0xA17C93E5u;
+    private float _telephoneBandwidth = 55, _underwaterDepth = 55, _whisperBreath = 65, _nasalResonance = 55;
+    private float _harmonizerInterval = 7, _harmonizerVoices = 1, _ensembleRate = 6, _spaceTail = 55, _caveTail = 55;
+    private float _granularFragment = 60, _synthMetal = 50, _resonatorResonance = 55;
 
     internal float[] AmountsSnapshot => Volatile.Read(ref _amounts);
 
@@ -63,6 +66,18 @@ internal sealed class ExtendedVoiceEffectsProcessor
             if ((uint)index < (uint)amounts.Length)
                 amounts[index] = Math.Clamp(pair.Value, -4.0f, 4.0f);
         }
+        _telephoneBandwidth = Parameter(settings, VoiceEffectKind.Telephone, "Bandwidth", 55);
+        _underwaterDepth = Parameter(settings, VoiceEffectKind.Underwater, "Depth", 55);
+        _whisperBreath = Parameter(settings, VoiceEffectKind.Whisper, "Breath", 65);
+        _nasalResonance = Parameter(settings, VoiceEffectKind.Nasal, "Resonance", 55);
+        _harmonizerInterval = Parameter(settings, VoiceEffectKind.Harmonizer, "Interval", 7);
+        _harmonizerVoices = Parameter(settings, VoiceEffectKind.Harmonizer, "Voices", 1);
+        _ensembleRate = Parameter(settings, VoiceEffectKind.Ensemble, "Rate", 6);
+        _spaceTail = Parameter(settings, VoiceEffectKind.Space, "Tail", 55);
+        _caveTail = Parameter(settings, VoiceEffectKind.Cave, "Tail", 55);
+        _granularFragment = Parameter(settings, VoiceEffectKind.Granular, "Fragment", 60);
+        _synthMetal = Parameter(settings, VoiceEffectKind.Synth, "Metal", 50);
+        _resonatorResonance = Parameter(settings, VoiceEffectKind.Resonator, "Resonance", 55);
         Volatile.Write(ref _amounts, amounts);
     }
 
@@ -104,9 +119,10 @@ internal sealed class ExtendedVoiceEffectsProcessor
     private float Telephone(float sample, int channel, float amount)
     {
         if (amount <= 0.001f) return sample;
-        _telephoneLow[channel] += 0.010f * (sample - _telephoneLow[channel]);
+        var bandwidth = Math.Clamp(_telephoneBandwidth / 100f, 0, 1);
+        _telephoneLow[channel] += (0.005f + bandwidth * .018f) * (sample - _telephoneLow[channel]);
         var highPassed = sample - _telephoneLow[channel];
-        _telephoneBand[channel] += 0.28f * (highPassed - _telephoneBand[channel]);
+        _telephoneBand[channel] += (.14f + bandwidth * .28f) * (highPassed - _telephoneBand[channel]);
         var asymmetric = _telephoneBand[channel] >= 0
             ? MathF.Tanh(_telephoneBand[channel] * (3.0f + amount * 3.0f))
             : MathF.Tanh(_telephoneBand[channel] * (2.0f + amount * 1.5f)) * 0.82f;
@@ -116,7 +132,8 @@ internal sealed class ExtendedVoiceEffectsProcessor
     private float Underwater(float sample, int channel, float amount)
     {
         if (channel == 0) Advance(ref _underwaterPhase, 0.42 + amount * 0.45);
-        var alpha = 0.008f + (1.0f - amount) * 0.025f;
+        var depth = _underwaterDepth / 100f;
+        var alpha = 0.006f + (1.0f - depth) * 0.035f;
         _underwaterLow[channel] += alpha * (sample - _underwaterLow[channel]);
         var motion = 0.68f + 0.22f * (float)Math.Sin(_underwaterPhase + channel * 0.5);
         return Lerp(sample, _underwaterLow[channel] * motion, 0.48f + amount * 0.52f);
@@ -130,7 +147,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
         _whisperEnvelope[channel] += coefficient * (level - _whisperEnvelope[channel]);
         _noiseState = unchecked(_noiseState * 1664525u + 1013904223u);
         var noise = (((_noiseState >> 8) & 0xFFFFu) / 32767.5f) - 1.0f;
-        var breath = noise * MathF.Sqrt(Math.Max(0, _whisperEnvelope[channel])) * 1.7f;
+        var breath = noise * MathF.Sqrt(Math.Max(0, _whisperEnvelope[channel])) * (.6f + _whisperBreath / 50f);
         var consonants = sample - _whisperPrevious[channel];
         _whisperPrevious[channel] = sample;
         var whispered = breath * 0.78f + consonants * 1.8f;
@@ -140,7 +157,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
     private float Nasal(float sample, int channel, float amount)
     {
         if (amount <= 0.001f) return sample;
-        var frequency = 760.0f + amount * 520.0f;
+        var frequency = 650.0f + _nasalResonance * 9.0f;
         var f = 2.0f * MathF.Sin(MathF.PI * frequency / SampleRate);
         _nasalLow[channel] += f * _nasalBand[channel];
         var high = sample - _nasalLow[channel] - (0.20f + amount * 0.10f) * _nasalBand[channel];
@@ -206,20 +223,24 @@ internal sealed class ExtendedVoiceEffectsProcessor
             return sample;
         }
 
-        var ratio = MathF.Pow(2.0f, (4.0f + amount * 3.0f) / 12.0f);
+        var ratio = MathF.Pow(2.0f, _harmonizerInterval / 12.0f);
         if (channel == 0)
         {
             _harmonizerPhase += (1.0 - ratio) / 1600.0;
             while (_harmonizerPhase < 0) _harmonizerPhase += 1;
             while (_harmonizerPhase >= 1) _harmonizerPhase -= 1;
         }
-        var phase = (float)_harmonizerPhase;
-        var tapA = ReadTap(buffer, write, 180 + phase * 1600);
-        var tapB = ReadTap(buffer, write, 180 + ((phase + 0.5f) % 1.0f) * 1600);
-        var fade = 0.5f - 0.5f * MathF.Cos(phase * MathF.PI * 2);
-        var shifted = tapA * fade + tapB * (1 - fade);
+        float shifted = 0, weightSum = 0;
+        for (var tap = 0; tap < 4; tap++)
+        {
+            var phase = (float)((_harmonizerPhase + tap * .25) % 1.0);
+            var weight = .5f - .5f * MathF.Cos(phase * MathF.PI * 2);
+            shifted += ReadTap(buffer, write, 180 + phase * 1600) * weight;
+            weightSum += weight;
+        }
+        if (weightSum > .001f) shifted /= weightSum;
         _harmonizerIndex[channel] = (write + 1) % buffer.Length;
-        var harmony = sample * 0.68f + shifted * (0.32f + amount * 0.28f);
+        var harmony = sample * 0.68f + shifted * (0.22f + amount * 0.18f + _harmonizerVoices * .08f);
         return Math.Clamp(harmony, -1, 1);
     }
 
@@ -228,7 +249,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var buffer = _ensembleBuffer[channel];
         var write = _ensembleIndex[channel];
         buffer[write] = sample;
-        if (channel == 0) Advance(ref _ensemblePhase, 0.57 + amount * 0.35);
+        if (channel == 0) Advance(ref _ensemblePhase, Math.Max(.1, _ensembleRate / 10));
         var a = ReadTap(buffer, write, 520 + 150 * (1 + Math.Sin(_ensemblePhase + channel)));
         var b = ReadTap(buffer, write, 850 + 220 * (1 + Math.Sin(_ensemblePhase * 0.73 + 2.1)));
         var c = ReadTap(buffer, write, 1150 + 260 * (1 + Math.Sin(_ensemblePhase * 1.21 + 4.0)));
@@ -243,7 +264,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var buffer = _spaceBuffer[channel];
         var write = _spaceIndex[channel];
         var delayed = ReadTap(buffer, write, 3100 + amount * 1600);
-        buffer[write] = Math.Clamp(sample + delayed * (0.20f + amount * 0.28f), -1, 1);
+        buffer[write] = Math.Clamp(sample + delayed * (0.12f + _spaceTail / 180f), -1, 1);
         _spaceIndex[channel] = (write + 1) % buffer.Length;
         if (channel == 0) Advance(ref _spacePhase, 18 + amount * 34);
         if (amount <= 0.001f) return sample;
@@ -260,7 +281,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var tap2 = ReadTap(buffer, write, 6900);
         var tap3 = ReadTap(buffer, write, 11_300);
         var wet = tap1 * 0.52f + tap2 * 0.31f + tap3 * 0.22f;
-        buffer[write] = Math.Clamp(sample + wet * (0.22f + amount * 0.35f), -1, 1);
+        buffer[write] = Math.Clamp(sample + wet * (0.15f + _caveTail / 160f), -1, 1);
         _caveIndex[channel] = (write + 1) % buffer.Length;
         if (amount <= 0.001f) return sample;
         return Math.Clamp(sample * (0.78f - amount * 0.18f) + wet * (0.28f + amount * 0.35f), -1, 1);
@@ -286,7 +307,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var buffer = _granularBuffer[channel];
         var write = _granularWrite[channel];
         buffer[write] = sample;
-        var grainLength = 180 + (int)((1.0f - amount) * 420);
+        var grainLength = Math.Clamp((int)(_granularFragment * SampleRate / 1000), 80, 1800);
         var position = _granularPosition[channel];
         if (position == 0) _granularStart[channel] = (write - 900 - (int)(amount * 850) + buffer.Length) % buffer.Length;
         var grain = buffer[(_granularStart[channel] + position) % buffer.Length];
@@ -316,7 +337,8 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var p = (float)_synthPhase[channel];
         var square = p < 0.5f ? 1.0f : -1.0f;
         var triangle = 1.0f - 4.0f * MathF.Abs(p - 0.5f);
-        var carrier = square * (0.35f + amount * 0.25f) + triangle * 0.45f;
+        var metal = _synthMetal / 100f;
+        var carrier = square * (0.20f + metal * 0.45f) + triangle * (0.65f - metal * .25f);
         var synth = carrier * MathF.Sqrt(Math.Max(0, _synthEnvelope[channel])) * 1.5f;
         return Lerp(sample, Math.Clamp(synth, -1, 1), 0.42f + amount * 0.58f);
     }
@@ -327,7 +349,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var write = _resonatorIndex[channel];
         var delay = 110 + (int)(amount * 330);
         var resonated = ReadTap(buffer, write, delay);
-        buffer[write] = Math.Clamp(sample + resonated * (0.52f + amount * 0.28f), -1, 1);
+        buffer[write] = Math.Clamp(sample + resonated * (0.35f + _resonatorResonance / 170f), -1, 1);
         _resonatorIndex[channel] = (write + 1) % buffer.Length;
         if (amount <= 0.001f) return sample;
         return Lerp(sample, MathF.Tanh((sample * 0.36f + resonated) * 1.25f) * 0.84f, 0.38f + amount * 0.56f);
@@ -354,4 +376,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
 
     private static float Lerp(float a, float b, float amount) =>
         a + (b - a) * Math.Clamp(amount, 0, 1);
+
+    private static float Parameter(EffectSettings settings, VoiceEffectKind effect, string id, float fallback) =>
+        settings.EffectParameters.TryGetValue(VoiceEffectCatalog.ParameterKey(effect.ToString(), id), out var value) ? value : fallback;
 }

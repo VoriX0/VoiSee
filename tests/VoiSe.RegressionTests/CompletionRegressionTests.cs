@@ -43,11 +43,13 @@ internal static class CompletionRegressionTests
         test("effect catalog has stable unique IDs and every DSP kind", () =>
         {
             Check(VoiceEffectCatalog.All.Count == Enum.GetValues<VoiceEffectKind>().Length, "Missing effect");
-            Check(VoiceEffectCatalog.All.Count == 50 && VoiceEffectCatalog.Extended.Count == 16, "Unexpected effect catalog size");
+            Check(VoiceEffectCatalog.All.Count == 66 && VoiceEffectCatalog.Extended.Count == 32, "Unexpected effect catalog size");
             Check(VoiceEffectCatalog.Ids.Distinct().Count() == VoiceEffectCatalog.All.Count, "Duplicate ID");
             Check(VoiceEffectCatalog.Get("Pitch").Minimum == -100 && VoiceEffectCatalog.Get("Compressor").Maximum == 200, "Range changed");
             Check((int)VoiceEffectKind.Vocoder == 33 && (int)VoiceEffectKind.Telephone == 34, "Existing effect IDs changed");
             Check(VoiceEffectCatalog.All.All(effect => effect.DefaultValue == 0), "New effects must start at zero");
+            Check(VoiceEffectCatalog.All.SelectMany(effect => effect.Parameters.Select(parameter => VoiceEffectCatalog.ParameterKey(effect.Id, parameter.Id))).Distinct(StringComparer.OrdinalIgnoreCase).Count()
+                == VoiceEffectCatalog.All.Sum(effect => effect.Parameters.Count), "Duplicate effect parameter ID");
             var bipolar = VoiceEffectCatalog.All.Where(effect => effect.IsBipolar).Select(effect => effect.Kind).ToArray();
             Check(bipolar.SequenceEqual(new[] { VoiceEffectKind.VoiceGain, VoiceEffectKind.Pitch, VoiceEffectKind.Formant, VoiceEffectKind.Bass, VoiceEffectKind.Treble }),
                 "Bipolar and zero-based slider ranges were mixed");
@@ -86,6 +88,29 @@ internal static class CompletionRegressionTests
                 Check(restored.EffectOrder.SequenceEqual(settings.EffectOrder) && Math.Abs(restored.ExtendedEffectAmounts[descriptor.Kind] - 0.65f) < 0.0001f,
                     descriptor.Id + " did not survive a settings roundtrip");
             }
+        });
+        test("effect card parameters persist and alter realtime processing", () =>
+        {
+            var noteKey = VoiceEffectCatalog.ParameterKey("AutoTune", "Note");
+            var speedKey = VoiceEffectCatalog.ParameterKey("AutoTune", "Speed");
+            var preset = new VoicePreset { SchemaVersion = 3, EffectOrder = new() { "AutoTune" }, Sliders = new() { ["AutoTune"] = 80, [noteKey] = 7, [speedKey] = 90 } };
+            var copy = VoicePresetSnapshot.Copy(preset);
+            Check(copy.Sliders[noteKey] == 7 && copy.Sliders[speedKey] == 90, "Advanced effect parameters were lost");
+
+            float[] Render(float note)
+            {
+                var settings = new EffectSettings
+                {
+                    EffectOrder = new[] { VoiceEffectKind.AutoTune },
+                    ExtendedEffectAmounts = new() { [VoiceEffectKind.AutoTune] = .8f },
+                    EffectParameters = new() { [noteKey] = note, [speedKey] = 90 }
+                };
+                var samples = Enumerable.Range(0, 12_000).Select(index => .35f * (float)Math.Sin(index * 2 * Math.PI * 185 / 48_000)).ToArray();
+                new SimpleVoiceProcessor(settings).ProcessInPlace(samples);
+                return samples;
+            }
+            var c = Render(0); var g = Render(7);
+            Check(c.Zip(g, (left, right) => Math.Abs(left - right)).Sum() > 1, "Note selection does not affect Auto-Tune");
         });
         test("every catalog effect changes the control signal safely", () =>
         {
@@ -173,7 +198,7 @@ internal static class CompletionRegressionTests
             Check(snapshot.EffectOrder.SequenceEqual(new[] { "Pitch", "Robot" }) && snapshot.Sliders["Pitch"] == 20, "Scene changed with preset");
             Check(snapshot.ChainBypassed && snapshot.BypassedEffects.SequenceEqual(new[] { "Robot" }), "Bypass lost");
             Check(SceneVoiceState.FindPreset(scene, new[] { preset }) == preset, "Rename broke ID link");
-            snapshot.Sliders.Clear(); Check(scene.VoiceSliders.Count == 2, "Snapshot alias");
+            snapshot.Sliders.Clear(); Check(scene.VoiceSliders["Pitch"] == 20 && scene.VoiceSliders["Robot"] == 35, "Snapshot alias");
             SceneVoiceState.Clear(scene); Check(SceneVoiceState.Resolve(scene, new[] { preset })!.EffectOrder.Count == 0, "Cleared scene resurrected preset");
         });
         test("preset IDs persist across legacy loading, renaming and reloading", () =>

@@ -55,6 +55,7 @@ public sealed class EffectSettings
     // extensible map. Existing properties remain intact so old presets and IPC
     // payloads continue to deserialize without migration.
     public Dictionary<VoiceEffectKind, float> ExtendedEffectAmounts { get; set; } = new();
+    public Dictionary<string, float> EffectParameters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public bool LimiterEnabled { get; set; } = true;
     public float LimiterCeilingDb { get; set; } = -1.0f;
@@ -110,6 +111,22 @@ public sealed class EffectSettings
         VoiceEffectKind.Granular,
         VoiceEffectKind.Synth,
         VoiceEffectKind.Resonator,
+        VoiceEffectKind.AutoTune,
+        VoiceEffectKind.Monotone,
+        VoiceEffectKind.Growl,
+        VoiceEffectKind.VocalFry,
+        VoiceEffectKind.Chopper,
+        VoiceEffectKind.VowelMorph,
+        VoiceEffectKind.AutoWah,
+        VoiceEffectKind.FrequencyShift,
+        VoiceEffectKind.SpectralFreeze,
+        VoiceEffectKind.SpectralBlur,
+        VoiceEffectKind.Glitch,
+        VoiceEffectKind.BadConnection,
+        VoiceEffectKind.Cassette,
+        VoiceEffectKind.Shimmer,
+        VoiceEffectKind.Mutation,
+        VoiceEffectKind.Environment,
         VoiceEffectKind.Radio,
         VoiceEffectKind.Robot,
         VoiceEffectKind.Alien,

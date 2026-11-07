@@ -51,5 +51,21 @@ public enum VoiceEffectKind
     Reverse,
     Granular,
     Synth,
-    Resonator
+    Resonator,
+    AutoTune,
+    Monotone,
+    Growl,
+    VocalFry,
+    Chopper,
+    VowelMorph,
+    AutoWah,
+    FrequencyShift,
+    SpectralFreeze,
+    SpectralBlur,
+    Glitch,
+    BadConnection,
+    Cassette,
+    Shimmer,
+    Mutation,
+    Environment
 }

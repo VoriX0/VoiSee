@@ -4,8 +4,8 @@ public sealed class SimpleVoiceProcessor
 {
     private const int SampleRate = 48_000;
     private const int Channels = 2;
-    private const int EchoDelaySamples = SampleRate * Channels / 4;      // ~250 ms
-    private const int ReverbDelaySamples = SampleRate * Channels / 18;   // ~55 ms
+    private const int EchoDelaySamples = SampleRate * Channels * 2;       // Up to 2 seconds.
+    private const int ReverbDelaySamples = SampleRate * Channels;         // Up to 1 second.
     private const int PitchBufferSamples = 8192;                          // ~170 ms per channel at 48 kHz
     private const int PitchMinDelaySamples = 256;                         // ~5 ms safety delay
     private const int PitchDepthSamples = 2048;                           // ~43 ms pitch-shift grain depth
@@ -23,6 +23,7 @@ public sealed class SimpleVoiceProcessor
 
     private readonly object _sync = new();
     private readonly ExtendedVoiceEffectsProcessor _extendedEffects = new();
+    private readonly CreativeVoiceEffectsProcessor _creativeEffects = new();
     private EffectSettings _settings;
     private float _gateThreshold;
     private float _compressorThreshold;
@@ -60,6 +61,13 @@ public sealed class SimpleVoiceProcessor
     private float _cyborgAmount;
     private float _brokenRadioAmount;
     private float _vocoderAmount;
+    private float _robotFrequency = 72, _tremoloRate = 7, _chorusRate = 6, _flangerRate = 3, _phaserRate = 4, _vibratoRate = 7;
+    private float _ringModFrequency = 180, _stutterRate = 8, _wobblyRate = 6, _helicopterRate = 12, _vocoderCarrier = 110;
+    private float _echoDelayMs = 250, _echoFeedback = 38, _reverbRoomSize = 55, _reverbDamping = 45, _doublerDelayMs = 24, _bitResolution = 8;
+    private float _pitchSmoothness = 78;
+    private float _gateReleaseMs = 120, _compressorAttackMs = 12, _formantResonance = 55, _bassFrequency = 180, _trebleFrequency = 3200;
+    private readonly float[] _gateGain = { 1, 1 };
+    private readonly float[] _compressorEnvelope = new float[Channels];
     private VoiceEffectKind[] _effectOrder = Array.Empty<VoiceEffectKind>();
 
     private readonly float[] _bassLow = new float[Channels];
@@ -218,6 +226,7 @@ public sealed class SimpleVoiceProcessor
         float brokenRadioAmount;
         float vocoderAmount;
         float[] extendedAmounts;
+        float[] creativeParameters;
 
         lock (_sync)
         {
@@ -260,6 +269,7 @@ public sealed class SimpleVoiceProcessor
             brokenRadioAmount = _brokenRadioAmount;
             vocoderAmount = _vocoderAmount;
             extendedAmounts = _extendedEffects.AmountsSnapshot;
+            creativeParameters = _creativeEffects.ParametersSnapshot;
         }
 
         var bassGain = Decibels.DbToLinear(bassAmount * 10.0f);
@@ -271,9 +281,9 @@ public sealed class SimpleVoiceProcessor
         var robotMix = Math.Clamp(Math.Max(0.0f, robotAmount), 0.0f, 1.0f);
         var tremoloDepth = Math.Clamp(Math.Max(0.0f, tremoloAmount), 0.0f, 1.0f) * 0.85f;
         var echoMix = Math.Clamp(Math.Max(0.0f, echoAmount), 0.0f, 1.0f) * 0.45f;
-        var echoFeedback = Math.Clamp(Math.Max(0.0f, echoAmount), 0.0f, 1.0f) * 0.38f;
+        var echoFeedback = Math.Clamp(Math.Max(0.0f, echoAmount), 0.0f, 1.0f) * Math.Clamp(_echoFeedback / 100f, 0, .95f);
         var reverbMix = Math.Clamp(Math.Max(0.0f, reverbAmount), 0.0f, 1.0f) * 0.35f;
-        var reverbFeedback = Math.Clamp(Math.Max(0.0f, reverbAmount), 0.0f, 1.0f) * 0.55f;
+        var reverbFeedback = Math.Clamp(Math.Max(0.0f, reverbAmount), 0.0f, 1.0f) * (.25f + _reverbRoomSize / 180f) * (1 - _reverbDamping / 180f);
         var radioMix = Math.Clamp(Math.Max(0.0f, radioAmount), 0.0f, 1.0f);
         var bitMix = Math.Clamp(Math.Max(0.0f, bitCrusherAmount), 0.0f, 1.0f);
         var alienMix = Math.Clamp(Math.Max(0.0f, alienAmount), 0.0f, 1.0f);
@@ -297,7 +307,7 @@ public sealed class SimpleVoiceProcessor
         var brokenRadioMix = Math.Clamp(Math.Max(0.0f, brokenRadioAmount), 0.0f, 1.0f);
         var vocoderMix = Math.Clamp(Math.Max(0.0f, vocoderAmount), 0.0f, 1.0f);
         var alienFrequency = 35.0f + alienMix * 180.0f;
-        var bitDepth = (int)Math.Round(16 - bitMix * 12);
+        var bitDepth = (int)Math.Round(_bitResolution);
         bitDepth = Math.Clamp(bitDepth, 4, 16);
         var bitLevels = (1 << bitDepth) - 1;
         var bitHoldSamples = Math.Clamp((int)Math.Round(1 + bitMix * 18), 1, 24);
@@ -319,15 +329,12 @@ public sealed class SimpleVoiceProcessor
                         sample *= voiceGain;
                         break;
                     case VoiceEffectKind.Gate:
-                        if (settings.GateEnabled && Math.Abs(sample) < gateThreshold)
-                        {
-                            sample = 0.0f;
-                        }
+                        if (settings.GateEnabled) sample = ApplyGate(sample, channel, gateThreshold);
                         break;
                     case VoiceEffectKind.Compressor:
                         if (settings.CompressorEnabled)
                         {
-                            sample = CompressSample(sample, compressorThreshold, settings.CompressorRatio);
+                            sample = CompressSample(sample, channel, compressorThreshold, settings.CompressorRatio);
                         }
                         break;
                     case VoiceEffectKind.Pitch:
@@ -427,7 +434,9 @@ public sealed class SimpleVoiceProcessor
                     default:
                         var effectIndex = (int)effect;
                         if ((uint)effectIndex < (uint)extendedAmounts.Length)
-                            sample = _extendedEffects.Process(effect, sample, channel, extendedAmounts[effectIndex]);
+                            sample = effect >= VoiceEffectKind.AutoTune
+                                ? _creativeEffects.Process(effect, sample, channel, extendedAmounts[effectIndex], creativeParameters)
+                                : _extendedEffects.Process(effect, sample, channel, extendedAmounts[effectIndex]);
                         break;
                 }
             }
@@ -484,16 +493,42 @@ public sealed class SimpleVoiceProcessor
         _cyborgAmount = ClampEffectAmount(settings.CyborgAmount);
         _brokenRadioAmount = ClampEffectAmount(settings.BrokenRadioAmount);
         _vocoderAmount = ClampEffectAmount(settings.VocoderAmount);
+        _robotFrequency = Parameter(settings, VoiceEffectKind.Robot, "Frequency", 72);
+        _tremoloRate = Parameter(settings, VoiceEffectKind.Tremolo, "Rate", 7);
+        _chorusRate = Parameter(settings, VoiceEffectKind.Chorus, "Rate", 6) / 7f;
+        _flangerRate = Parameter(settings, VoiceEffectKind.Flanger, "Rate", 3) / 10f;
+        _phaserRate = Parameter(settings, VoiceEffectKind.Phaser, "Rate", 4) / 10f;
+        _vibratoRate = Parameter(settings, VoiceEffectKind.Vibrato, "Rate", 7);
+        _ringModFrequency = Parameter(settings, VoiceEffectKind.RingMod, "Frequency", 180);
+        _stutterRate = Math.Clamp(1000f / Math.Max(1, Parameter(settings, VoiceEffectKind.Stutter, "Fragment", 90)), 1, 30);
+        _wobblyRate = Parameter(settings, VoiceEffectKind.Wobbly, "Rate", 6);
+        _helicopterRate = Parameter(settings, VoiceEffectKind.Helicopter, "Rate", 12);
+        _vocoderCarrier = Parameter(settings, VoiceEffectKind.Vocoder, "Carrier", 110);
+        _echoDelayMs = Parameter(settings, VoiceEffectKind.Echo, "Delay", 250);
+        _echoFeedback = Parameter(settings, VoiceEffectKind.Echo, "Feedback", 38);
+        _reverbRoomSize = Parameter(settings, VoiceEffectKind.Reverb, "RoomSize", 55);
+        _reverbDamping = Parameter(settings, VoiceEffectKind.Reverb, "Damping", 45);
+        _doublerDelayMs = Parameter(settings, VoiceEffectKind.Doubler, "Delay", 24);
+        _bitResolution = Parameter(settings, VoiceEffectKind.BitCrusher, "Resolution", 8);
+        _pitchSmoothness = Parameter(settings, VoiceEffectKind.Pitch, "Smoothness", 78);
+        _gateReleaseMs = Parameter(settings, VoiceEffectKind.Gate, "Release", 120);
+        _compressorAttackMs = Parameter(settings, VoiceEffectKind.Compressor, "Attack", 12);
+        _formantResonance = Parameter(settings, VoiceEffectKind.Formant, "Resonance", 55);
+        _bassFrequency = Parameter(settings, VoiceEffectKind.Bass, "Frequency", 180);
+        _trebleFrequency = Parameter(settings, VoiceEffectKind.Treble, "Frequency", 3200);
         UpdateGenderFormantCoefficients(_genderMaleAmount, isFemale: false);
         UpdateGenderFormantCoefficients(_genderFemaleAmount, isFemale: true);
         UpdateVocoderCoefficients();
         _extendedEffects.Update(settings);
+        _creativeEffects.Update(settings);
         _effectOrder = settings.EffectOrder?.ToArray() ?? Array.Empty<VoiceEffectKind>();
     }
 
     // The rack deliberately keeps its old experimental numeric range. The UI slider
     // remains useful around -100..100 while typed values can push the DSP farther.
     private static float ClampEffectAmount(float value) => Math.Clamp(value, -4.0f, 4.0f);
+    private static float Parameter(EffectSettings settings, VoiceEffectKind effect, string id, float fallback) =>
+        settings.EffectParameters.TryGetValue(VoiceEffectCatalog.ParameterKey(effect.ToString(), id), out var value) ? value : fallback;
 
     private void AdvanceModulators(float robotMix, float tremoloDepth, float alienMix, float alienFrequency,
         float chorusMix, float flangerMix, float phaserMix, float vibratoMix, float ringModMix,
@@ -502,7 +537,7 @@ public sealed class SimpleVoiceProcessor
     {
         if (robotMix > 0.001f)
         {
-            _robotPhase += 2.0 * Math.PI * 72.0 / SampleRate;
+            _robotPhase += 2.0 * Math.PI * _robotFrequency / SampleRate;
             if (_robotPhase > Math.PI * 2.0) _robotPhase -= Math.PI * 2.0;
             _robotMod = (float)Math.Sin(_robotPhase);
         }
@@ -513,7 +548,7 @@ public sealed class SimpleVoiceProcessor
 
         if (tremoloDepth > 0.001f)
         {
-            _tremoloPhase += 2.0 * Math.PI * 7.0 / SampleRate;
+            _tremoloPhase += 2.0 * Math.PI * _tremoloRate / SampleRate;
             if (_tremoloPhase > Math.PI * 2.0) _tremoloPhase -= Math.PI * 2.0;
             _tremoloMod = 1.0f - tremoloDepth + tremoloDepth * (0.5f + 0.5f * (float)Math.Sin(_tremoloPhase));
         }
@@ -534,19 +569,19 @@ public sealed class SimpleVoiceProcessor
             _alienMod = 1.0f;
         }
 
-        AdvanceLfo(ref _chorusPhase, 0.82, chorusMix);
-        AdvanceLfo(ref _flangerPhase, 0.28, flangerMix);
-        AdvanceLfo(ref _phaserPhase, 0.36, phaserMix);
-        AdvanceLfo(ref _vibratoPhase, 5.2, vibratoMix);
-        AdvanceLfo(ref _ringModPhase, 34.0 + ringModMix * 210.0, ringModMix);
+        AdvanceLfo(ref _chorusPhase, _chorusRate, chorusMix);
+        AdvanceLfo(ref _flangerPhase, _flangerRate, flangerMix);
+        AdvanceLfo(ref _phaserPhase, _phaserRate, phaserMix);
+        AdvanceLfo(ref _vibratoPhase, _vibratoRate, vibratoMix);
+        AdvanceLfo(ref _ringModPhase, _ringModFrequency, ringModMix);
         AdvanceLfo(ref _ghostPhase, 2.4 + ghostMix * 2.2, ghostMix);
-        AdvanceLfo(ref _stutterPhase, 5.0 + stutterMix * 8.0, stutterMix);
-        AdvanceLfo(ref _wobblyPhase, 1.4 + wobblyMix * 2.8, wobblyMix);
+        AdvanceLfo(ref _stutterPhase, _stutterRate, stutterMix);
+        AdvanceLfo(ref _wobblyPhase, _wobblyRate, wobblyMix);
         AdvanceLfo(ref _possessedPhase, 24.0 + possessedMix * 28.0, possessedMix);
-        AdvanceLfo(ref _helicopterPhase, 6.5 + helicopterMix * 17.0, helicopterMix);
+        AdvanceLfo(ref _helicopterPhase, _helicopterRate, helicopterMix);
         AdvanceLfo(ref _cyborgPhase, 48.0 + cyborgMix * 235.0, cyborgMix);
         AdvanceLfo(ref _brokenRadioPhase, 1.8 + brokenRadioMix * 3.2, brokenRadioMix);
-        AdvanceLfo(ref _vocoderCarrierPhase, 82.0 + vocoderMix * 58.0, vocoderMix);
+        AdvanceLfo(ref _vocoderCarrierPhase, _vocoderCarrier, vocoderMix);
     }
 
     private static void AdvanceLfo(ref double phase, double frequency, float amount)
@@ -566,7 +601,8 @@ public sealed class SimpleVoiceProcessor
 
     private float ApplyPitchShift(float sample, int channel, float semitones)
     {
-        return ApplyPitchShiftWithState(sample, channel, semitones, _pitchBuffers, _pitchWriteIndex, ref _pitchPhase);
+        var grains = Math.Clamp(2 + (int)Math.Round(_pitchSmoothness / 50f), 2, 4);
+        return ApplyPitchShiftWithState(sample, channel, semitones, _pitchBuffers, _pitchWriteIndex, ref _pitchPhase, grains);
     }
 
     private float ApplyComicPitch(float sample, int channel, float semitones, float mix, float[][] buffers, int[] writeIndices, ref double phase)
@@ -580,7 +616,7 @@ public sealed class SimpleVoiceProcessor
         return Lerp(sample, shifted, 0.35f + mix * 0.65f);
     }
 
-    private static float ApplyPitchShiftWithState(float sample, int channel, float semitones, float[][] buffers, int[] writeIndices, ref double phase)
+    private static float ApplyPitchShiftWithState(float sample, int channel, float semitones, float[][] buffers, int[] writeIndices, ref double phase, int grains = 4)
     {
         var buffer = buffers[channel];
         var writeIndex = writeIndices[channel];
@@ -598,14 +634,17 @@ public sealed class SimpleVoiceProcessor
             AdvancePitchPhase(ref phase, ratio);
         }
 
-        var phaseA = (float)phase;
-        var phaseB = phaseA + 0.5f;
-        if (phaseB >= 1.0f) phaseB -= 1.0f;
-
-        var tapA = ReadPitchTap(buffer, writeIndex, phaseA);
-        var tapB = ReadPitchTap(buffer, writeIndex, phaseB);
-        var fadeA = 0.5f - 0.5f * MathF.Cos(phaseA * MathF.PI * 2.0f);
-        var shifted = tapA * fadeA + tapB * (1.0f - fadeA);
+        // Four overlapping grains reduce the periodic robotic coloration of the
+        // previous two-grain shifter while retaining the same bounded latency.
+        float shifted = 0, weightSum = 0;
+        for (var tap = 0; tap < grains; tap++)
+        {
+            var tapPhase = (float)((phase + tap / (double)grains) % 1.0);
+            var weight = 0.5f - 0.5f * MathF.Cos(tapPhase * MathF.PI * 2.0f);
+            shifted += ReadPitchTap(buffer, writeIndex, tapPhase) * weight;
+            weightSum += weight;
+        }
+        if (weightSum > 0.001f) shifted /= weightSum;
 
         writeIndices[channel] = (writeIndex + 1) % buffer.Length;
         return Math.Clamp(shifted, -1.0f, 1.0f);
@@ -681,7 +720,7 @@ public sealed class SimpleVoiceProcessor
         }
 
         var model = weightSum > 0.001f ? formantSum / weightSum : sample;
-        model = MathF.Tanh(model * 3.0f + sample * 0.35f);
+        model = MathF.Tanh(model * (1.8f + _formantResonance / 45f) + sample * 0.35f);
 
         // At +/-100 the formant model is strong but not fully wet, which keeps
         // speech intelligible and avoids runaway resonances. Numeric fields can
@@ -705,7 +744,7 @@ public sealed class SimpleVoiceProcessor
             return sample;
         }
 
-        const float alpha = 0.035f;
+        var alpha = 1 - MathF.Exp(-2 * MathF.PI * Math.Clamp(_bassFrequency, 40, 1000) / SampleRate);
         _bassLow[channel] += alpha * (sample - _bassLow[channel]);
         var low = _bassLow[channel];
         var high = sample - low;
@@ -720,7 +759,7 @@ public sealed class SimpleVoiceProcessor
             return sample;
         }
 
-        const float alpha = 0.035f;
+        var alpha = 1 - MathF.Exp(-2 * MathF.PI * Math.Clamp(_trebleFrequency, 1000, 12000) / SampleRate);
         _trebleLow[channel] += alpha * (sample - _trebleLow[channel]);
         var low = _trebleLow[channel];
         var high = sample - low;
@@ -827,7 +866,7 @@ public sealed class SimpleVoiceProcessor
         }
 
         // Slightly different delays per channel keep the copy from collapsing into a simple echo.
-        var delaySeconds = channel == 0 ? 0.017f : 0.024f;
+        var delaySeconds = Math.Clamp(_doublerDelayMs + (channel == 0 ? -3 : 3), 5, 80) / 1000f;
         var delayed = ReadDelayTap(buffer, writeIndex, SampleRate * delaySeconds);
         _doublerWriteIndex[channel] = (writeIndex + 1) % buffer.Length;
         var wet = 0.10f + mix * 0.48f;
@@ -1029,7 +1068,7 @@ public sealed class SimpleVoiceProcessor
         _megaphoneBand[channel] += (0.16f + mix * 0.08f) * (highPassed - _megaphoneBand[channel]);
         var band = _megaphoneBand[channel];
         var driven = MathF.Tanh(band * (3.5f + mix * 8.5f));
-        var compressed = CompressSample(driven, 0.22f, 4.0f + mix * 8.0f);
+        var compressed = CompressSample(driven, channel, 0.22f, 4.0f + mix * 8.0f);
         var nasal = Math.Clamp(compressed * 1.28f, -1.0f, 1.0f);
         return Lerp(sample, nasal, 0.42f + mix * 0.58f);
     }
@@ -1217,7 +1256,9 @@ public sealed class SimpleVoiceProcessor
 
     private float ApplyEcho(float sample, int index, float mix, float feedback)
     {
-        var delayed = _echoBuffer[_echoIndex];
+        var delay = Math.Clamp((int)(_echoDelayMs * SampleRate * Channels / 1000), 2, _echoBuffer.Length - 2);
+        var read = (_echoIndex - delay + _echoBuffer.Length) % _echoBuffer.Length;
+        var delayed = _echoBuffer[read];
         _echoBuffer[_echoIndex] = Math.Clamp(sample + delayed * feedback, -1.0f, 1.0f);
         _echoIndex++;
         if (_echoIndex >= _echoBuffer.Length) _echoIndex = 0;
@@ -1227,7 +1268,9 @@ public sealed class SimpleVoiceProcessor
 
     private float ApplyReverb(float sample, int index, float mix, float feedback)
     {
-        var delayed = _reverbBuffer[_reverbIndex];
+        var delay = Math.Clamp((int)((25 + _reverbRoomSize * 3.8f) * SampleRate * Channels / 1000), 2, _reverbBuffer.Length - 2);
+        var read = (_reverbIndex - delay + _reverbBuffer.Length) % _reverbBuffer.Length;
+        var delayed = _reverbBuffer[read];
         var input = sample + delayed * feedback;
         _reverbBuffer[_reverbIndex] = Math.Clamp(input, -1.0f, 1.0f);
         _reverbIndex++;
@@ -1236,18 +1279,24 @@ public sealed class SimpleVoiceProcessor
         return mix <= 0.001f ? sample : Math.Clamp(sample * (1.0f - mix) + delayed * mix, -1.0f, 1.0f);
     }
 
-    private static float CompressSample(float sample, float compressorThreshold, float compressorRatio)
+    private float ApplyGate(float sample, int channel, float threshold)
+    {
+        var target = Math.Abs(sample) >= threshold ? 1f : 0f;
+        var coefficient = target > _gateGain[channel] ? .25f : 1f / Math.Max(1, _gateReleaseMs * SampleRate / 1000f);
+        _gateGain[channel] += (target - _gateGain[channel]) * coefficient;
+        return sample * _gateGain[channel];
+    }
+
+    private float CompressSample(float sample, int channel, float compressorThreshold, float compressorRatio)
     {
         var abs = Math.Abs(sample);
-        if (abs <= compressorThreshold)
-        {
-            return sample;
-        }
+        var attack = 1f - MathF.Exp(-1f / Math.Max(1, _compressorAttackMs * SampleRate / 1000f));
+        var release = 1f - MathF.Exp(-1f / (0.12f * SampleRate));
+        _compressorEnvelope[channel] += (abs - _compressorEnvelope[channel]) * (abs > _compressorEnvelope[channel] ? attack : release);
+        if (_compressorEnvelope[channel] <= compressorThreshold) return sample;
 
-        var sign = Math.Sign(sample);
-        var excess = abs - compressorThreshold;
-        var compressed = compressorThreshold + excess / Math.Max(1.0f, compressorRatio);
-        return sign * compressed;
+        var desired = compressorThreshold + (_compressorEnvelope[channel] - compressorThreshold) / Math.Max(1.0f, compressorRatio);
+        return sample * desired / Math.Max(.0001f, _compressorEnvelope[channel]);
     }
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * Math.Clamp(t, 0.0f, 1.0f);
