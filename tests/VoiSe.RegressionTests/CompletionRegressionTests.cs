@@ -43,10 +43,11 @@ internal static class CompletionRegressionTests
         test("effect catalog has stable unique IDs and every DSP kind", () =>
         {
             Check(VoiceEffectCatalog.All.Count == Enum.GetValues<VoiceEffectKind>().Length, "Missing effect");
-            Check(VoiceEffectCatalog.All.Count == 66 && VoiceEffectCatalog.Available.Count == 57 && VoiceEffectCatalog.Extended.Count == 29, "Unexpected effect catalog size");
+            Check(VoiceEffectCatalog.All.Count == 66 && VoiceEffectCatalog.Available.Count == 48 && VoiceEffectCatalog.Extended.Count == 23, "Unexpected effect catalog size");
             Check(VoiceEffectCatalog.All.Select(effect => effect.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == VoiceEffectCatalog.All.Count, "Duplicate ID");
             Check(VoiceEffectCatalog.Ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() == VoiceEffectCatalog.Available.Count, "Duplicate available ID");
-            var retired = new[] { "Radio", "Chipmunk", "Giant", "Ghost", "GenderMale", "GenderFemale", "Chopper", "BadConnection", "Cassette" };
+            var retired = new[] { "Radio", "Chipmunk", "Giant", "Ghost", "GenderMale", "GenderFemale", "Chopper", "BadConnection", "Cassette",
+                "Phaser", "Ensemble", "Granular", "SpectralFreeze", "Mutation", "Space", "Possessed", "BrokenRadio", "Overdrive" };
             Check(retired.All(id => !VoiceEffectCatalog.Ids.Contains(id, StringComparer.OrdinalIgnoreCase)), "Retired effect is still advertised");
             Check(retired.All(id => VoiceEffectCatalog.TryGet(id, out _)), "Retired effect can no longer migrate old presets");
             Check(VoiceEffectCatalog.Get("Pitch").Minimum == -100 && VoiceEffectCatalog.Get("Compressor").Maximum == 200, "Range changed");
@@ -155,13 +156,10 @@ internal static class CompletionRegressionTests
                 input[index] = (float)((.25 + .12 * Math.Sin(time * Math.PI * 5)) *
                     (.65 * Math.Sin(time * Math.PI * 2 * 173) + .28 * Math.Sin(time * Math.PI * 2 * 617)));
             }
-            foreach (var kind in new[] { VoiceEffectKind.Formant, VoiceEffectKind.Phaser, VoiceEffectKind.Ensemble,
-                VoiceEffectKind.Granular, VoiceEffectKind.SpectralFreeze, VoiceEffectKind.Mutation })
+            foreach (var kind in new[] { VoiceEffectKind.Formant })
             {
                 var settings = new EffectSettings { EffectOrder = new[] { kind } };
                 if (kind == VoiceEffectKind.Formant) settings.FormantShiftSemitones = 9;
-                else if (kind == VoiceEffectKind.Phaser) settings.PhaserAmount = .75f;
-                else settings.ExtendedEffectAmounts[kind] = .75f;
                 var output = input.ToArray(); new SimpleVoiceProcessor(settings).ProcessInPlace(output);
                 var difference = output.Zip(input, (actual, original) => Math.Abs(actual - original)).Average();
                 Check(difference > .01, kind + " is still effectively inaudible");
@@ -185,13 +183,39 @@ internal static class CompletionRegressionTests
             mutable.UpdateSettings(mutableSettings); mutable.ProcessInPlace(block);
             Check(block.All(float.IsFinite), "Changing Reverse fragment while live corrupted the stream");
 
-            var overdriveSettings = new EffectSettings { EffectOrder = new[] { VoiceEffectKind.Overdrive },
-                ExtendedEffectAmounts = new() { [VoiceEffectKind.Overdrive] = .8f } };
-            var overdrive = input.ToArray(); new SimpleVoiceProcessor(overdriveSettings).ProcessInPlace(overdrive);
-            var inputRms = Math.Sqrt(input.Select(value => (double)value * value).Average());
-            var overdriveRms = Math.Sqrt(overdrive.Select(value => (double)value * value).Average());
-            Check(overdriveRms / inputRms is > .55 and < 1.45, "Overdrive still behaves like a volume booster");
-            Check(overdrive.Zip(input, (actual, original) => Math.Abs(actual - original)).Average() > .01, "Overdrive has no saturation character");
+        });
+        test("reverse phrase mode waits for silence and then plays the complete phrase backwards", () =>
+        {
+            const int frames = 72_000;
+            const int voiceStart = 4_800;
+            const int voiceEnd = 14_400;
+            const int releaseFrames = 48_000 * 550 / 1000;
+            var input = new float[frames * 2];
+            for (var frame = voiceStart; frame < voiceEnd; frame++)
+            {
+                var value = .08f + .2f * (frame - voiceStart) / (voiceEnd - voiceStart);
+                input[frame * 2] = value;
+                input[frame * 2 + 1] = -value;
+            }
+            var phraseKey = VoiceEffectCatalog.ParameterKey("Reverse", "PhraseMode");
+            var fragment = VoiceEffectCatalog.Get("Reverse").Parameters.Single(parameter => parameter.Id == "Fragment");
+            var phrase = VoiceEffectCatalog.Get("Reverse").Parameters.Single(parameter => parameter.Id == "PhraseMode");
+            Check(fragment.Maximum == 500 && phrase.Control == VoiceEffectParameterControl.Toggle, "Reverse controls do not expose the requested modes");
+            var settings = new EffectSettings { EffectOrder = new[] { VoiceEffectKind.Reverse },
+                ExtendedEffectAmounts = new() { [VoiceEffectKind.Reverse] = 1 },
+                EffectParameters = new() { [phraseKey] = 1 } };
+            var output = input.ToArray(); new SimpleVoiceProcessor(settings).ProcessInPlace(output);
+            Check(output.Take((voiceEnd + releaseFrames) * 2).All(value => value == 0), "Phrase mode leaked live microphone audio");
+            var playbackFrame = voiceEnd + releaseFrames;
+            Check(Math.Abs(output[playbackFrame * 2] - input[(voiceEnd - 1) * 2]) < .000001f, "Phrase did not start from its end");
+            Check(Math.Abs(output[(playbackFrame + 1) * 2] - input[(voiceEnd - 2) * 2]) < .000001f, "Phrase playback is not reversed");
+            Check(Math.Abs(output[playbackFrame * 2 + 1] - input[(voiceEnd - 1) * 2 + 1]) < .000001f, "Phrase channels lost synchronization");
+
+            var realtime = new SimpleVoiceProcessor(settings); var block = new float[960];
+            Array.Fill(block, .08f); for (var index = 0; index < 25; index++) realtime.ProcessInPlace(block);
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            for (var index = 0; index < 100; index++) realtime.ProcessInPlace(block);
+            Check(GC.GetAllocatedBytesForCurrentThread() == allocated, "Phrase detection allocates on the realtime audio path");
         });
         test("every catalog effect changes the control signal safely", () =>
         {

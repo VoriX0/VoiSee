@@ -76,6 +76,7 @@ public sealed partial class MainWindow : Window
     private readonly Dictionary<string, TextBox> _activeEffectTextBoxes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Slider> _activeEffectParameterSliders = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ComboBox> _activeEffectParameterChoices = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ToggleSwitch> _activeEffectParameterToggles = new(StringComparer.OrdinalIgnoreCase);
     private bool _syncingEffectCardControls;
     private HashSet<string> _bypassedEffectKeys => _voiceState.BypassedEffects;
     private bool _effectChainBypassed { get => _voiceState.Bypassed; set => _voiceState.Bypassed = value; }
@@ -7155,6 +7156,7 @@ public sealed partial class MainWindow : Window
         _activeEffectTextBoxes.Clear();
         _activeEffectParameterSliders.Clear();
         _activeEffectParameterChoices.Clear();
+        _activeEffectParameterToggles.Clear();
         EffectChainCardsPanel.Children.Clear();
 
         var rebuiltCards = new Dictionary<string, Border>(StringComparer.OrdinalIgnoreCase);
@@ -7503,6 +7505,24 @@ public sealed partial class MainWindow : Window
             row.Children.Add(choice);
             _activeEffectParameterChoices[key] = choice;
         }
+        else if (parameter.Control == VoiceEffectParameterControl.Toggle)
+        {
+            var toggle = new ToggleSwitch
+            {
+                Tag = key,
+                IsOn = value >= .5,
+                OnContent = UiText.LanguageCode == "ru" ? "Включено" : "On",
+                OffContent = UiText.LanguageCode == "ru" ? "Выключено" : "Off",
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            toggle.Toggled += OnActiveEffectParameterToggleChanged;
+            Grid.SetColumn(toggle, 1);
+            Grid.SetColumnSpan(toggle, 2);
+            row.Children.Add(toggle);
+            _activeEffectParameterToggles[key] = toggle;
+            UpdateReverseFragmentControl(toggle.IsOn);
+        }
         else
         {
             var valueText = new TextBlock
@@ -7552,6 +7572,22 @@ public sealed partial class MainWindow : Window
         ScheduleVoiceSettingsApply();
     }
 
+    private void OnActiveEffectParameterToggleChanged(object sender, RoutedEventArgs e)
+    {
+        if (_syncingEffectCardControls || sender is not ToggleSwitch { Tag: string key } toggle) return;
+        _activeEffectValues[key] = toggle.IsOn ? 1 : 0;
+        if (key.Equals(VoiceEffectCatalog.ParameterKey("Reverse", "PhraseMode"), StringComparison.OrdinalIgnoreCase))
+            UpdateReverseFragmentControl(toggle.IsOn);
+        _lastAppliedVoicePresetName = null;
+        ScheduleVoiceSettingsApply();
+    }
+
+    private void UpdateReverseFragmentControl(bool phraseMode)
+    {
+        var fragmentKey = VoiceEffectCatalog.ParameterKey("Reverse", "Fragment");
+        if (_activeEffectParameterSliders.TryGetValue(fragmentKey, out var slider)) slider.IsEnabled = !phraseMode;
+    }
+
     private static string GetEffectParameterDisplayName(string id)
     {
         var russian = UiText.LanguageCode == "ru";
@@ -7575,6 +7611,7 @@ public sealed partial class MainWindow : Window
             "Naturalness" => russian ? "Естественность" : "Naturalness",
             "Tail" => russian ? "Хвост" : "Tail",
             "Fragment" => russian ? "Фрагмент" : "Fragment",
+            "PhraseMode" => russian ? "Определять фразу" : "Detect phrase",
             "Metal" => russian ? "Металл" : "Metal",
             "Bandwidth" => russian ? "Полоса" : "Bandwidth",
             "Carrier" => russian ? "Несущая" : "Carrier",
@@ -7985,8 +8022,8 @@ public sealed partial class MainWindow : Window
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Utility", "VoiceGain"));
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Dynamics", "Gate", "Compressor"));
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Tone", "Pitch", "Formant", "Bass", "Treble", "Telephone", "Nasal", "Hollow", "AutoTune", "Monotone", "VowelMorph", "FrequencyShift"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Space", "Tremolo", "Echo", "Reverb", "Chorus", "Flanger", "Phaser", "Vibrato", "Doubler", "Ensemble", "Space", "Cave", "Shimmer", "SpectralBlur", "Environment"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "BitCrusher", "Alien", "RingMod", "Stutter", "Wobbly", "Possessed", "Megaphone", "Helicopter", "Cyborg", "BrokenRadio", "Vocoder", "Underwater", "Whisper", "Overdrive", "Fuzz", "Octaver", "Harmonizer", "Reverse", "Granular", "Synth", "Resonator", "Growl", "VocalFry", "AutoWah", "SpectralFreeze", "Glitch", "Mutation"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Space", "Tremolo", "Echo", "Reverb", "Chorus", "Flanger", "Vibrato", "Doubler", "Cave", "Shimmer", "SpectralBlur", "Environment"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "BitCrusher", "Alien", "RingMod", "Stutter", "Wobbly", "Megaphone", "Helicopter", "Cyborg", "Vocoder", "Underwater", "Whisper", "Fuzz", "Octaver", "Harmonizer", "Reverse", "Synth", "Resonator", "Growl", "VocalFry", "AutoWah", "Glitch"));
         ApplyEffectLibraryFilter();
     }
 

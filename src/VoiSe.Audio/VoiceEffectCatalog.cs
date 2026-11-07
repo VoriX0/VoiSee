@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace VoiSe.Audio;
 
-public enum VoiceEffectParameterControl { Slider, Choice }
+public enum VoiceEffectParameterControl { Slider, Choice, Toggle }
 
 public sealed record VoiceEffectParameterDescriptor(
     string Id,
@@ -46,7 +46,10 @@ public static class VoiceEffectCatalog
     [
         VoiceEffectKind.Radio, VoiceEffectKind.Chipmunk, VoiceEffectKind.Giant, VoiceEffectKind.Ghost,
         VoiceEffectKind.GenderMale, VoiceEffectKind.GenderFemale, VoiceEffectKind.Chopper,
-        VoiceEffectKind.BadConnection, VoiceEffectKind.Cassette
+        VoiceEffectKind.BadConnection, VoiceEffectKind.Cassette, VoiceEffectKind.Phaser,
+        VoiceEffectKind.Ensemble, VoiceEffectKind.Granular, VoiceEffectKind.SpectralFreeze,
+        VoiceEffectKind.Mutation, VoiceEffectKind.Space, VoiceEffectKind.Possessed,
+        VoiceEffectKind.BrokenRadio, VoiceEffectKind.Overdrive
     ];
     public static IReadOnlyList<VoiceEffectDescriptor> Available { get; } = Array.AsReadOnly(All.Where(effect => !RetiredKinds.Contains(effect.Kind)).ToArray());
     public static IReadOnlyList<string> Ids { get; } = Array.AsReadOnly(Available.Select(e => e.Id).ToArray());
@@ -63,6 +66,8 @@ public static class VoiceEffectCatalog
         static VoiceEffectParameterDescriptor Slider(string id, double min, double max, double value) => new(id, min, max, value);
         static VoiceEffectParameterDescriptor Choice(string id, params string[] values) =>
             new(id, 0, values.Length - 1, 0, VoiceEffectParameterControl.Choice, Array.AsReadOnly(values));
+        static VoiceEffectParameterDescriptor Toggle(string id, bool value = false) =>
+            new(id, 0, 1, value ? 1 : 0, VoiceEffectParameterControl.Toggle);
 
         VoiceEffectParameterDescriptor[] parameters = kind switch
         {
@@ -90,7 +95,8 @@ public static class VoiceEffectCatalog
             VoiceEffectKind.Whisper => [Slider("Breath", 0, 100, 65)],
             VoiceEffectKind.Nasal or VoiceEffectKind.Resonator => [Slider("Resonance", 0, 100, 55)],
             VoiceEffectKind.Harmonizer => [Slider("Interval", -12, 12, 7), Slider("Voices", 1, 3, 1)],
-            VoiceEffectKind.Reverse or VoiceEffectKind.Granular => [Slider("Fragment", 10, 250, kind == VoiceEffectKind.Reverse ? 120 : 60)],
+            VoiceEffectKind.Reverse => [Slider("Fragment", 10, 500, 120), Toggle("PhraseMode")],
+            VoiceEffectKind.Granular => [Slider("Fragment", 10, 250, 60)],
             VoiceEffectKind.AutoTune => [Choice("Note", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"), Slider("Speed", 0, 100, 72)],
             VoiceEffectKind.Monotone => [Choice("Note", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"), Slider("Naturalness", 0, 100, 35)],
             VoiceEffectKind.Growl => [Slider("Throat", 0, 100, 60)],

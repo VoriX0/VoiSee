@@ -10,7 +10,12 @@ internal sealed class ExtendedVoiceEffectsProcessor
 {
     private const int SampleRate = 48_000;
     private const int Channels = 2;
-    private const int ReverseFrames = 12_000;
+    private const int ReverseFrames = 24_000;
+    private const int ReversePhraseFrames = SampleRate * 12;
+    private const int ReversePhraseReleaseFrames = SampleRate * 550 / 1000;
+    private const int ReversePhraseMinimumFrames = SampleRate * 40 / 1000;
+    private const float ReversePhraseStartThreshold = 0.015f;
+    private const float ReversePhraseContinueThreshold = 0.006f;
     private float[] _amounts = new float[Enum.GetValues<VoiceEffectKind>().Length];
 
     private readonly float[] _telephoneLow = new float[Channels];
@@ -38,6 +43,17 @@ internal sealed class ExtendedVoiceEffectsProcessor
     private float[][] _reverseWrite = CreateBuffers(ReverseFrames);
     private float[][] _reverseRead = CreateBuffers(ReverseFrames);
     private readonly int[] _reverseIndex = new int[Channels];
+    private float[][]? _reversePhraseBuffer;
+    private bool _reversePhraseMode;
+    private bool _reversePhraseModeApplied;
+    private bool _reversePhraseCapturing;
+    private bool _reversePhrasePlaying;
+    private bool _reversePhraseFinishAfterFrame;
+    private int _reversePhraseWrite;
+    private int _reversePhraseLastVoice;
+    private int _reversePhraseSilenceFrames;
+    private int _reversePhrasePlaybackIndex;
+    private float _reversePhraseFramePeak;
     private readonly float[][] _granularBuffer = CreateBuffers(4096);
     private readonly int[] _granularWrite = new int[Channels];
     private readonly int[] _granularPosition = new int[Channels];
@@ -76,6 +92,8 @@ internal sealed class ExtendedVoiceEffectsProcessor
         _spaceTail = Parameter(settings, VoiceEffectKind.Space, "Tail", 55);
         _caveTail = Parameter(settings, VoiceEffectKind.Cave, "Tail", 55);
         _reverseFragment = Parameter(settings, VoiceEffectKind.Reverse, "Fragment", 120);
+        _reversePhraseMode = Parameter(settings, VoiceEffectKind.Reverse, "PhraseMode", 0) >= .5f;
+        if (_reversePhraseMode) _reversePhraseBuffer ??= CreateBuffers(ReversePhraseFrames);
         _granularFragment = Parameter(settings, VoiceEffectKind.Granular, "Fragment", 60);
         _synthMetal = Parameter(settings, VoiceEffectKind.Synth, "Metal", 50);
         _resonatorResonance = Parameter(settings, VoiceEffectKind.Resonator, "Resonance", 55);
@@ -291,6 +309,13 @@ internal sealed class ExtendedVoiceEffectsProcessor
 
     private float Reverse(float sample, int channel, float amount)
     {
+        if (channel == 0 && _reversePhraseModeApplied != _reversePhraseMode)
+        {
+            ResetReversePhrase();
+            _reversePhraseModeApplied = _reversePhraseMode;
+        }
+        if (_reversePhraseModeApplied) return ReversePhrase(sample, channel, amount);
+
         var length = Math.Clamp((int)(_reverseFragment * SampleRate / 1000), 480, ReverseFrames);
         var index = _reverseIndex[channel];
         if (index >= length)
@@ -308,6 +333,94 @@ internal sealed class ExtendedVoiceEffectsProcessor
         }
         _reverseIndex[channel] = index;
         return amount <= 0.001f ? sample : Lerp(sample, reversed, amount);
+    }
+
+    private float ReversePhrase(float sample, int channel, float amount)
+    {
+        var phraseBuffer = _reversePhraseBuffer;
+        if (phraseBuffer is null) return sample;
+        if (amount <= .001f)
+        {
+            if (channel == 0) ResetReversePhrase();
+            return sample;
+        }
+
+        if (channel == 0) _reversePhraseFramePeak = Math.Abs(sample);
+        else _reversePhraseFramePeak = Math.Max(_reversePhraseFramePeak, Math.Abs(sample));
+
+        if (_reversePhrasePlaying)
+        {
+            var reversed = phraseBuffer[channel][_reversePhrasePlaybackIndex];
+            if (channel == Channels - 1)
+            {
+                _reversePhrasePlaybackIndex--;
+                if (_reversePhrasePlaybackIndex < 0) ResetReversePhrase();
+            }
+            return Lerp(sample, reversed, amount);
+        }
+
+        if (!_reversePhraseCapturing && Math.Abs(sample) >= ReversePhraseStartThreshold)
+        {
+            _reversePhraseCapturing = true;
+            _reversePhraseWrite = 0;
+            _reversePhraseLastVoice = 0;
+            _reversePhraseSilenceFrames = 0;
+            phraseBuffer[0][0] = 0;
+            phraseBuffer[1][0] = 0;
+        }
+
+        if (_reversePhraseCapturing)
+        {
+            phraseBuffer[channel][_reversePhraseWrite] = sample;
+            if (channel == Channels - 1)
+            {
+                if (_reversePhraseFramePeak >= ReversePhraseContinueThreshold)
+                {
+                    _reversePhraseLastVoice = _reversePhraseWrite;
+                    _reversePhraseSilenceFrames = 0;
+                }
+                else
+                {
+                    _reversePhraseSilenceFrames++;
+                }
+
+                _reversePhraseFinishAfterFrame = _reversePhraseSilenceFrames >= ReversePhraseReleaseFrames
+                    || _reversePhraseWrite >= ReversePhraseFrames - 1;
+                if (_reversePhraseFinishAfterFrame)
+                {
+                    if (_reversePhraseLastVoice + 1 >= ReversePhraseMinimumFrames)
+                    {
+                        _reversePhrasePlaybackIndex = _reversePhraseLastVoice;
+                        _reversePhrasePlaying = true;
+                        _reversePhraseCapturing = false;
+                    }
+                    else
+                    {
+                        ResetReversePhrase();
+                    }
+                }
+                else
+                {
+                    _reversePhraseWrite++;
+                }
+            }
+        }
+
+        // Phrase mode intentionally holds the live microphone. At 100% the user
+        // hears only the completed reversed phrase; lower amounts retain dry sound.
+        return Lerp(sample, 0, amount);
+    }
+
+    private void ResetReversePhrase()
+    {
+        _reversePhraseCapturing = false;
+        _reversePhrasePlaying = false;
+        _reversePhraseFinishAfterFrame = false;
+        _reversePhraseWrite = 0;
+        _reversePhraseLastVoice = 0;
+        _reversePhraseSilenceFrames = 0;
+        _reversePhrasePlaybackIndex = 0;
+        _reversePhraseFramePeak = 0;
     }
 
     private float Granular(float sample, int channel, float amount)
