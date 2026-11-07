@@ -19,7 +19,9 @@ internal static class VoicePresetSnapshot
             var value = values.TryGetValue(id, out var stored) && double.IsFinite(stored) ? stored : effect.DefaultValue;
             if (!modern && id is "Gate" or "Compressor") value += 100;
             result.EffectOrder.Add(effect.Id);
-            result.Sliders[effect.Id] = Math.Clamp(value, effect.Minimum, effect.Maximum);
+            result.Sliders[effect.Id] = modern
+                ? Math.Clamp(value, VoiceEffectCatalog.ExperimentalMinimum, VoiceEffectCatalog.ExperimentalMaximum)
+                : Math.Clamp(value, effect.Minimum, effect.Maximum);
         }
         result.BypassedEffects = (source.BypassedEffects ?? new()).Where(id => result.EffectOrder.Contains(id, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return result;

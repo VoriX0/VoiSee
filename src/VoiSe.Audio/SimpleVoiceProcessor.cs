@@ -455,8 +455,8 @@ public sealed class SimpleVoiceProcessor
         _pitchSemitones = Math.Clamp(settings.PitchSemitones, -24.0f, 24.0f);
         _formantShiftSemitones = Math.Clamp(settings.FormantShiftSemitones, -24.0f, 24.0f);
         UpdateFormantCoefficients(_formantShiftSemitones);
-        _bassAmount = ClampToneAmount(settings.BassAmount);
-        _trebleAmount = ClampToneAmount(settings.TrebleAmount);
+        _bassAmount = ClampEffectAmount(settings.BassAmount);
+        _trebleAmount = ClampEffectAmount(settings.TrebleAmount);
         _distortionAmount = ClampEffectAmount(settings.DistortionAmount);
         _robotAmount = ClampEffectAmount(settings.RobotAmount);
         _tremoloAmount = ClampEffectAmount(settings.TremoloAmount);
@@ -491,8 +491,9 @@ public sealed class SimpleVoiceProcessor
         _effectOrder = settings.EffectOrder?.ToArray() ?? Array.Empty<VoiceEffectKind>();
     }
 
-    private static float ClampToneAmount(float value) => Math.Clamp(value, -1.0f, 1.0f);
-    private static float ClampEffectAmount(float value) => Math.Clamp(value, 0.0f, 1.0f);
+    // The rack deliberately keeps its old experimental numeric range. The UI slider
+    // remains useful around -100..100 while typed values can push the DSP farther.
+    private static float ClampEffectAmount(float value) => Math.Clamp(value, -4.0f, 4.0f);
 
     private void AdvanceModulators(float robotMix, float tremoloDepth, float alienMix, float alienFrequency,
         float chorusMix, float flangerMix, float phaserMix, float vibratoMix, float ringModMix,

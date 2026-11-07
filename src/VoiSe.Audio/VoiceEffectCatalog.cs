@@ -2,11 +2,17 @@ using System.Collections.ObjectModel;
 
 namespace VoiSe.Audio;
 
-public sealed record VoiceEffectDescriptor(string Id, VoiceEffectKind Kind, double Minimum, double Maximum, double DefaultValue);
+public sealed record VoiceEffectDescriptor(string Id, VoiceEffectKind Kind, double Minimum, double Maximum, double DefaultValue)
+{
+    public bool IsBipolar => Minimum < 0 && Maximum > 0;
+}
 
 /// <summary>Stable effect IDs and UI ranges shared by persisted snapshots and the rack.</summary>
 public static class VoiceEffectCatalog
 {
+    public const double ExperimentalMinimum = -10_000;
+    public const double ExperimentalMaximum = 10_000;
+
     public static IReadOnlyList<VoiceEffectDescriptor> All { get; } = Array.AsReadOnly(
         Enum.GetValues<VoiceEffectKind>().Select(kind =>
         {
@@ -17,7 +23,7 @@ public static class VoiceEffectCatalog
                 kind,
                 minimum,
                 kind == VoiceEffectKind.Compressor ? 200 : 100,
-                GetSafeDefault(kind));
+                0);
         }).ToArray());
     private static readonly IReadOnlyDictionary<string, VoiceEffectDescriptor> ById =
         new ReadOnlyDictionary<string, VoiceEffectDescriptor>(All.ToDictionary(e => e.Id, StringComparer.OrdinalIgnoreCase));
@@ -27,20 +33,4 @@ public static class VoiceEffectCatalog
     public static bool TryGet(string id, out VoiceEffectDescriptor descriptor) => ById.TryGetValue(id, out descriptor!);
     public static VoiceEffectDescriptor Get(string id) => ById[id];
 
-    private static double GetSafeDefault(VoiceEffectKind kind) => kind switch
-    {
-        VoiceEffectKind.VoiceGain => 0,
-        VoiceEffectKind.Gate => 100,
-        VoiceEffectKind.Compressor => 100,
-        VoiceEffectKind.Pitch => 35,
-        VoiceEffectKind.Formant => 30,
-        VoiceEffectKind.Bass => 35,
-        VoiceEffectKind.Treble => 30,
-        VoiceEffectKind.Distortion or VoiceEffectKind.BitCrusher or VoiceEffectKind.RingMod
-            or VoiceEffectKind.BrokenRadio or VoiceEffectKind.Fuzz or VoiceEffectKind.Reverse
-            or VoiceEffectKind.Granular or VoiceEffectKind.Resonator => 35,
-        VoiceEffectKind.Stutter or VoiceEffectKind.Helicopter or VoiceEffectKind.Cyborg
-            or VoiceEffectKind.Vocoder or VoiceEffectKind.Synth => 45,
-        _ => 55
-    };
 }

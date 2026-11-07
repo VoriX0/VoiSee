@@ -36,6 +36,9 @@ internal static class CompletionRegressionTests
                 Sliders = new() { ["Robot"] = 40, ["Pitch"] = 10 }, BypassedEffects = new() { "Robot" }, ChainBypassed = true });
             var captured = state.Capture("Voice"); captured.EffectOrder.Clear(); captured.Sliders["Pitch"] = 80;
             Check(state.Order.SequenceEqual(new[] { "Robot", "Pitch" }) && state.Values["Pitch"] == 10 && state.Bypassed, "Rack snapshot alias");
+            state.Restore(new VoicePreset { EffectOrder = new() { "Robot", "Pitch" }, Sliders = new() { ["Robot"] = 10000, ["Pitch"] = -10000 } });
+            var experimental = state.Capture("Experimental");
+            Check(experimental.Sliders["Robot"] == 10000 && experimental.Sliders["Pitch"] == -10000, "Experimental values were normalized out of the preset");
         });
         test("effect catalog has stable unique IDs and every DSP kind", () =>
         {
@@ -44,7 +47,10 @@ internal static class CompletionRegressionTests
             Check(VoiceEffectCatalog.Ids.Distinct().Count() == VoiceEffectCatalog.All.Count, "Duplicate ID");
             Check(VoiceEffectCatalog.Get("Pitch").Minimum == -100 && VoiceEffectCatalog.Get("Compressor").Maximum == 200, "Range changed");
             Check((int)VoiceEffectKind.Vocoder == 33 && (int)VoiceEffectKind.Telephone == 34, "Existing effect IDs changed");
-            Check(VoiceEffectCatalog.All.Where(effect => effect.Kind != VoiceEffectKind.VoiceGain).All(effect => effect.DefaultValue > 0), "Effect can be added silently at zero strength");
+            Check(VoiceEffectCatalog.All.All(effect => effect.DefaultValue == 0), "New effects must start at zero");
+            var bipolar = VoiceEffectCatalog.All.Where(effect => effect.IsBipolar).Select(effect => effect.Kind).ToArray();
+            Check(bipolar.SequenceEqual(new[] { VoiceEffectKind.VoiceGain, VoiceEffectKind.Pitch, VoiceEffectKind.Formant, VoiceEffectKind.Bass, VoiceEffectKind.Treble }),
+                "Bipolar and zero-based slider ranges were mixed");
         });
         test("extended voice effects are finite audible distinct and persist in settings", () =>
         {
@@ -96,7 +102,7 @@ internal static class CompletionRegressionTests
 
             foreach (var descriptor in VoiceEffectCatalog.All)
             {
-                var strength = (float)(descriptor.DefaultValue / 100.0);
+                const float strength = 0.55f;
                 var settings = new EffectSettings { EffectOrder = new[] { descriptor.Kind }, LimiterEnabled = true };
                 switch (descriptor.Kind)
                 {
@@ -118,6 +124,25 @@ internal static class CompletionRegressionTests
                 Check(output.All(float.IsFinite), descriptor.Id + " produced invalid samples");
                 Check(output.All(sample => Math.Abs(sample) <= 1.001f), descriptor.Id + " escaped the limiter");
                 Check(output.Zip(input, (actual, original) => Math.Abs(actual - original)).Sum() > 0.01, descriptor.Id + " did not change the signal");
+            }
+        });
+        test("experimental effect values remain finite outside the slider range", () =>
+        {
+            foreach (var amount in new[] { -4.0f, 4.0f })
+            {
+                var settings = new EffectSettings
+                {
+                    EffectOrder = new[] { VoiceEffectKind.Granular, VoiceEffectKind.Space, VoiceEffectKind.Fuzz },
+                    ExtendedEffectAmounts = new()
+                    {
+                        [VoiceEffectKind.Granular] = amount,
+                        [VoiceEffectKind.Space] = amount,
+                        [VoiceEffectKind.Fuzz] = amount
+                    }
+                };
+                var samples = Enumerable.Range(0, 12_000).Select(index => 0.4f * (float)Math.Sin(index * 0.07)).ToArray();
+                new SimpleVoiceProcessor(settings).ProcessInPlace(samples);
+                Check(samples.All(float.IsFinite) && samples.All(sample => Math.Abs(sample) <= 1.001f), "Experimental range escaped DSP safety");
             }
         });
         test("extended voice effect chain allocates nothing per audio block", () =>

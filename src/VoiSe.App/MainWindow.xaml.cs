@@ -123,6 +123,8 @@ public sealed partial class MainWindow : Window
     private const double SceneSoundButtonHeight = 112.0;
     private const double SceneSoundButtonContentWidth = 220.0;
     private const double SceneLoopIconHeight = 42.0;
+    private const double VoiceValueMin = VoiceEffectCatalog.ExperimentalMinimum;
+    private const double VoiceValueMax = VoiceEffectCatalog.ExperimentalMaximum;
     private const string DefaultVoicePresetIcon = "\uE720";
     private const double SoundBoardWheelPixelsPerNotch = 56.0;
     private const string VBCableDownloadUrl = "https://vb-audio.com/Cable/";
@@ -7213,7 +7215,8 @@ public sealed partial class MainWindow : Window
     private Border CreateActiveEffectCard(string effectKey, double value)
     {
         var range = GetEffectUiRange(effectKey);
-        var sliderValue = Clamp(value, range.Minimum, range.Maximum);
+        var rawValue = Clamp(value, VoiceValueMin, VoiceValueMax);
+        var sliderValue = Clamp(rawValue, range.Minimum, range.Maximum);
         var enabled = !_bypassedEffectKeys.Contains(effectKey) && !_effectChainBypassed;
         var orderIndex = Math.Max(1, _effectChainOrder.FindIndex(key => string.Equals(key, effectKey, StringComparison.OrdinalIgnoreCase)) + 1);
 
@@ -7330,12 +7333,27 @@ public sealed partial class MainWindow : Window
             Style = Application.Current.Resources["VoiSee.Style.Slider"] as Style
         };
         slider.ValueChanged += OnActiveEffectSliderChanged;
-        Grid.SetColumn(slider, 4);
-        row.Children.Add(slider);
+        var sliderHost = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        sliderHost.Children.Add(slider);
+        if (VoiceEffectCatalog.Get(effectKey).IsBipolar)
+        {
+            sliderHost.Children.Add(new Border
+            {
+                Width = 1,
+                Height = 14,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = Application.Current.Resources["VoiSee.PrimaryTextBrush"] as Brush,
+                Opacity = 0.34,
+                IsHitTestVisible = false
+            });
+        }
+        Grid.SetColumn(sliderHost, 4);
+        row.Children.Add(sliderHost);
 
         var valueBox = new TextBox
         {
-            Text = ((int)Math.Round(sliderValue)).ToString(),
+            Text = ((int)Math.Round(rawValue)).ToString(),
             MaxLength = 6,
             Width = 62,
             Height = 30,
@@ -7643,7 +7661,7 @@ public sealed partial class MainWindow : Window
         }
 
         var range = GetEffectUiRange(effectKey);
-        value = Clamp(value, range.Minimum, range.Maximum);
+        value = Clamp(value, VoiceValueMin, VoiceValueMax);
         _activeEffectValues[effectKey] = value;
         if (_activeEffectSliders.TryGetValue(effectKey, out var slider))
         {
@@ -8137,7 +8155,7 @@ public sealed partial class MainWindow : Window
 
             var range = GetEffectUiRange(effectKey);
             var value = storedValues.TryGetValue(effectKey, out var storedValue)
-                ? Clamp(storedValue, range.Minimum, range.Maximum)
+                ? Clamp(storedValue, VoiceValueMin, VoiceValueMax)
                 : range.DefaultValue;
             _effectChainOrder.Add(effectKey);
             _activeEffectValues[effectKey] = value;
@@ -8999,8 +9017,7 @@ public sealed partial class MainWindow : Window
                     continue;
                 }
 
-                var range = GetEffectUiRange(effectKey);
-                value = Clamp(value, range.Minimum, range.Maximum);
+                value = Clamp(value, VoiceValueMin, VoiceValueMax);
                 _effectChainOrder.Add(effectKey);
                 _activeEffectValues[effectKey] = value;
             }

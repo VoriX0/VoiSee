@@ -15,10 +15,10 @@
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
-    <Version>16.3.1</Version>
-    <AssemblyVersion>16.3.1.0</AssemblyVersion>
-    <FileVersion>16.3.1.0</FileVersion>
-    <InformationalVersion>16.3.1</InformationalVersion>
+    <Version>16.3.2</Version>
+    <AssemblyVersion>16.3.2.0</AssemblyVersion>
+    <FileVersion>16.3.2.0</FileVersion>
+    <InformationalVersion>16.3.2</InformationalVersion>
     <DeepFilterNetNativePath>$(MSBuildProjectDirectory)\..\VoiSe.Audio\runtimes\win-x64\native\deep_filter_ladspa.dll</DeepFilterNetNativePath>
     <DeepFilterNetFetchScript>$(MSBuildProjectDirectory)\..\..\scripts\fetch-deepfilternet.ps1</DeepFilterNetFetchScript>
     <StopRunningVoiSeeBeforeDebugBuild Condition="'$(StopRunningVoiSeeBeforeDebugBuild)' == ''">true</StopRunningVoiSeeBeforeDebugBuild>

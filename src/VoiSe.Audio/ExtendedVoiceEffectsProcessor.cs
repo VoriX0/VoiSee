@@ -61,12 +61,26 @@ internal sealed class ExtendedVoiceEffectsProcessor
         {
             var index = (int)pair.Key;
             if ((uint)index < (uint)amounts.Length)
-                amounts[index] = Math.Clamp(pair.Value, 0.0f, 1.0f);
+                amounts[index] = Math.Clamp(pair.Value, -4.0f, 4.0f);
         }
         Volatile.Write(ref _amounts, amounts);
     }
 
-    internal float Process(VoiceEffectKind effect, float sample, int channel, float amount) => effect switch
+    internal float Process(VoiceEffectKind effect, float sample, int channel, float amount)
+    {
+        var magnitude = Math.Abs(amount);
+        var safeAmount = Math.Min(magnitude, 1.0f);
+        var effected = ProcessCore(effect, sample, channel, safeAmount);
+        if (amount is >= 0.0f and <= 1.0f)
+            return effected;
+
+        // Values outside the normal slider range exaggerate (or invert) the wet
+        // difference without feeding unsafe parameters into delays and filters.
+        var depth = amount >= 0 ? magnitude : -magnitude;
+        return sample + (effected - sample) * depth;
+    }
+
+    private float ProcessCore(VoiceEffectKind effect, float sample, int channel, float amount) => effect switch
     {
         VoiceEffectKind.Telephone => Telephone(sample, channel, amount),
         VoiceEffectKind.Underwater => Underwater(sample, channel, amount),
