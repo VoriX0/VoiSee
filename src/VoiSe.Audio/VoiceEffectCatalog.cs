@@ -42,9 +42,17 @@ public static class VoiceEffectCatalog
         }).ToArray());
     private static readonly IReadOnlyDictionary<string, VoiceEffectDescriptor> ById =
         new ReadOnlyDictionary<string, VoiceEffectDescriptor>(All.ToDictionary(e => e.Id, StringComparer.OrdinalIgnoreCase));
-    public static IReadOnlyList<string> Ids { get; } = Array.AsReadOnly(All.Select(e => e.Id).ToArray());
+    private static readonly HashSet<VoiceEffectKind> RetiredKinds =
+    [
+        VoiceEffectKind.Radio, VoiceEffectKind.Chipmunk, VoiceEffectKind.Giant, VoiceEffectKind.Ghost,
+        VoiceEffectKind.GenderMale, VoiceEffectKind.GenderFemale, VoiceEffectKind.Chopper,
+        VoiceEffectKind.BadConnection, VoiceEffectKind.Cassette
+    ];
+    public static IReadOnlyList<VoiceEffectDescriptor> Available { get; } = Array.AsReadOnly(All.Where(effect => !RetiredKinds.Contains(effect.Kind)).ToArray());
+    public static IReadOnlyList<string> Ids { get; } = Array.AsReadOnly(Available.Select(e => e.Id).ToArray());
     public static IReadOnlyList<VoiceEffectDescriptor> Extended { get; } = Array.AsReadOnly(
-        All.Where(effect => effect.Kind >= VoiceEffectKind.Telephone).ToArray());
+        Available.Where(effect => effect.Kind >= VoiceEffectKind.Telephone).ToArray());
+    public static bool IsAvailable(VoiceEffectKind kind) => !RetiredKinds.Contains(kind);
     public static bool TryGet(string id, out VoiceEffectDescriptor descriptor) => ById.TryGetValue(id, out descriptor!);
     public static VoiceEffectDescriptor Get(string id) => ById[id];
 
@@ -82,7 +90,7 @@ public static class VoiceEffectCatalog
             VoiceEffectKind.Whisper => [Slider("Breath", 0, 100, 65)],
             VoiceEffectKind.Nasal or VoiceEffectKind.Resonator => [Slider("Resonance", 0, 100, 55)],
             VoiceEffectKind.Harmonizer => [Slider("Interval", -12, 12, 7), Slider("Voices", 1, 3, 1)],
-            VoiceEffectKind.Granular => [Slider("Fragment", 10, 250, 60)],
+            VoiceEffectKind.Reverse or VoiceEffectKind.Granular => [Slider("Fragment", 10, 250, kind == VoiceEffectKind.Reverse ? 120 : 60)],
             VoiceEffectKind.AutoTune => [Choice("Note", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"), Slider("Speed", 0, 100, 72)],
             VoiceEffectKind.Monotone => [Choice("Note", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"), Slider("Naturalness", 0, 100, 35)],
             VoiceEffectKind.Growl => [Slider("Throat", 0, 100, 60)],

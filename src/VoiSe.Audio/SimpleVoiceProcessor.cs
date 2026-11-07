@@ -720,12 +720,13 @@ public sealed class SimpleVoiceProcessor
         }
 
         var model = weightSum > 0.001f ? formantSum / weightSum : sample;
-        model = MathF.Tanh(model * (1.8f + _formantResonance / 45f) + sample * 0.35f);
+        var direction = MathF.Sign(semitones);
+        model = MathF.Tanh(model * (2.8f + _formantResonance / 28f) + sample * (0.12f - direction * .05f));
 
         // At +/-100 the formant model is strong but not fully wet, which keeps
         // speech intelligible and avoids runaway resonances. Numeric fields can
         // push harder, but the amount is clamped for safety.
-        var mix = Math.Clamp(Math.Abs(semitones) / 12.0f, 0.0f, 1.0f) * 0.82f;
+        var mix = MathF.Sqrt(Math.Clamp(Math.Abs(semitones) / 12.0f, 0.0f, 1.0f)) * 0.96f;
         return Lerp(sample, model, mix);
     }
 
@@ -830,7 +831,8 @@ public sealed class SimpleVoiceProcessor
             processed = output;
         }
 
-        return Lerp(sample, processed, 0.15f + mix * 0.65f);
+        var notched = Math.Clamp(sample * .62f + processed * .62f, -1, 1);
+        return Lerp(sample, notched, .18f + mix * .82f);
     }
 
     private float ApplyVibrato(float sample, int channel, float mix)
@@ -1052,8 +1054,8 @@ public sealed class SimpleVoiceProcessor
         _possessedDelayWriteIndex[channel] = (writeIndex + 1) % buffer.Length;
         var carrier = 0.76f + 0.24f * (float)Math.Sin(_possessedPhase + channel * 0.45);
         var layer = delayed * carrier;
-        var possessed = MathF.Tanh(sample * (1.05f - mix * 0.20f) + layer * (0.85f + mix * 0.95f));
-        return Lerp(sample, possessed * 0.92f, 0.35f + mix * 0.62f);
+        var possessed = MathF.Tanh(lowered * .28f + layer * (1.25f + mix * .95f));
+        return Lerp(sample, possessed * 0.92f, mix);
     }
 
     private float ApplyMegaphone(float sample, int channel, float mix)
@@ -1120,13 +1122,13 @@ public sealed class SimpleVoiceProcessor
         _brokenRadioNoiseState = unchecked(_brokenRadioNoiseState * 1664525u + 1013904223u);
         var noise = (((_brokenRadioNoiseState >> 8) & 0xFFFFu) / 32767.5f) - 1.0f;
         var phase = (float)(_brokenRadioPhase / (Math.PI * 2.0));
-        var dropout = phase > (0.72f - mix * 0.16f) && phase < (0.83f + mix * 0.08f) ? 0.12f : 1.0f;
-        var crackle = Math.Abs(noise) > (0.965f - mix * 0.025f) ? noise * (0.18f + mix * 0.22f) : noise * 0.018f * mix;
+        var dropout = phase > (0.78f - mix * 0.10f) && phase < (0.80f + mix * 0.08f) ? 0.30f : 1.0f;
+        var crackle = Math.Abs(noise) > (0.992f - mix * 0.035f) ? noise * mix * mix * .16f : noise * .0015f * mix;
         var dirty = MathF.Tanh(_brokenRadioBand[channel] * (2.8f + mix * 3.2f)) * dropout + crackle;
         var levels = Math.Max(10, (int)Math.Round(46 - mix * 32));
         var normalized = Math.Clamp(dirty * 0.5f + 0.5f, 0.0f, 1.0f);
         var quantized = (MathF.Round(normalized * levels) / levels) * 2.0f - 1.0f;
-        return Lerp(sample, Math.Clamp(quantized, -1.0f, 1.0f), 0.45f + mix * 0.55f);
+        return Lerp(sample, Math.Clamp(quantized, -1.0f, 1.0f), mix);
     }
 
     private float ApplyVocoder(float sample, int channel, float mix)

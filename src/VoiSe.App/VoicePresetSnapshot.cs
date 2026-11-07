@@ -15,7 +15,8 @@ internal static class VoicePresetSnapshot
             ChainBypassed = source.ChainBypassed, FilePath = source.FilePath };
         foreach (var id in order)
         {
-            if (id is null || !VoiceEffectCatalog.TryGet(id, out var effect) || result.EffectOrder.Contains(effect.Id)) continue;
+            if (id is null || !VoiceEffectCatalog.TryGet(id, out var effect) || !VoiceEffectCatalog.IsAvailable(effect.Kind)
+                || result.EffectOrder.Contains(effect.Id)) continue;
             var value = values.TryGetValue(id, out var stored) && double.IsFinite(stored) ? stored : effect.DefaultValue;
             if (!modern && id is "Gate" or "Compressor") value += 100;
             result.EffectOrder.Add(effect.Id);

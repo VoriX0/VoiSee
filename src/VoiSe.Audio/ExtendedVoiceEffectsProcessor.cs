@@ -10,7 +10,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
 {
     private const int SampleRate = 48_000;
     private const int Channels = 2;
-    private const int ReverseFrames = 480;
+    private const int ReverseFrames = 12_000;
     private float[] _amounts = new float[Enum.GetValues<VoiceEffectKind>().Length];
 
     private readonly float[] _telephoneLow = new float[Channels];
@@ -53,7 +53,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
     private uint _noiseState = 0xA17C93E5u;
     private float _telephoneBandwidth = 55, _underwaterDepth = 55, _whisperBreath = 65, _nasalResonance = 55;
     private float _harmonizerInterval = 7, _harmonizerVoices = 1, _ensembleRate = 6, _spaceTail = 55, _caveTail = 55;
-    private float _granularFragment = 60, _synthMetal = 50, _resonatorResonance = 55;
+    private float _reverseFragment = 120, _granularFragment = 60, _synthMetal = 50, _resonatorResonance = 55;
 
     internal float[] AmountsSnapshot => Volatile.Read(ref _amounts);
 
@@ -75,6 +75,7 @@ internal sealed class ExtendedVoiceEffectsProcessor
         _ensembleRate = Parameter(settings, VoiceEffectKind.Ensemble, "Rate", 6);
         _spaceTail = Parameter(settings, VoiceEffectKind.Space, "Tail", 55);
         _caveTail = Parameter(settings, VoiceEffectKind.Cave, "Tail", 55);
+        _reverseFragment = Parameter(settings, VoiceEffectKind.Reverse, "Fragment", 120);
         _granularFragment = Parameter(settings, VoiceEffectKind.Granular, "Fragment", 60);
         _synthMetal = Parameter(settings, VoiceEffectKind.Synth, "Metal", 50);
         _resonatorResonance = Parameter(settings, VoiceEffectKind.Resonator, "Resonance", 55);
@@ -147,11 +148,11 @@ internal sealed class ExtendedVoiceEffectsProcessor
         _whisperEnvelope[channel] += coefficient * (level - _whisperEnvelope[channel]);
         _noiseState = unchecked(_noiseState * 1664525u + 1013904223u);
         var noise = (((_noiseState >> 8) & 0xFFFFu) / 32767.5f) - 1.0f;
-        var breath = noise * MathF.Sqrt(Math.Max(0, _whisperEnvelope[channel])) * (.6f + _whisperBreath / 50f);
+        var breath = noise * MathF.Sqrt(Math.Max(0, _whisperEnvelope[channel])) * (.12f + _whisperBreath / 180f) * amount;
         var consonants = sample - _whisperPrevious[channel];
         _whisperPrevious[channel] = sample;
-        var whispered = breath * 0.78f + consonants * 1.8f;
-        return Lerp(sample, Math.Clamp(whispered, -1, 1), 0.42f + amount * 0.58f);
+        var whispered = breath * 0.55f + consonants * (1.1f + amount * .55f);
+        return Lerp(sample, Math.Clamp(whispered, -1, 1), amount);
     }
 
     private float Nasal(float sample, int channel, float amount)
@@ -186,7 +187,8 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var drive = 1.8f + amount * 7.0f;
         var biased = sample + 0.08f * amount;
         var shaped = MathF.Tanh(biased * drive) / MathF.Tanh(drive) - 0.045f * amount;
-        return Lerp(sample, shaped * 0.84f, 0.35f + amount * 0.55f);
+        var compensated = shaped / (1.0f + (drive - 1.0f) * .55f);
+        return Lerp(sample, compensated, amount);
     }
 
     private static float Fuzz(float sample, float amount)
@@ -250,13 +252,13 @@ internal sealed class ExtendedVoiceEffectsProcessor
         var write = _ensembleIndex[channel];
         buffer[write] = sample;
         if (channel == 0) Advance(ref _ensemblePhase, Math.Max(.1, _ensembleRate / 10));
-        var a = ReadTap(buffer, write, 520 + 150 * (1 + Math.Sin(_ensemblePhase + channel)));
-        var b = ReadTap(buffer, write, 850 + 220 * (1 + Math.Sin(_ensemblePhase * 0.73 + 2.1)));
-        var c = ReadTap(buffer, write, 1150 + 260 * (1 + Math.Sin(_ensemblePhase * 1.21 + 4.0)));
+        var a = ReadTap(buffer, write, 420 + 260 * (1 + Math.Sin(_ensemblePhase + channel)));
+        var b = ReadTap(buffer, write, 980 + 380 * (1 + Math.Sin(_ensemblePhase * 0.67 + 2.1)));
+        var c = ReadTap(buffer, write, 1580 + 520 * (1 + Math.Sin(_ensemblePhase * 1.31 + 4.0)));
         _ensembleIndex[channel] = (write + 1) % buffer.Length;
         if (amount <= 0.001f) return sample;
         var layers = (a + b + c) / 3.0f;
-        return Math.Clamp(sample * 0.72f + layers * (0.22f + amount * 0.30f), -1, 1);
+        return Math.Clamp(sample * (1 - amount * .58f) + layers * (.25f + amount * .72f), -1, 1);
     }
 
     private float Space(float sample, int channel, float amount)
@@ -268,9 +270,9 @@ internal sealed class ExtendedVoiceEffectsProcessor
         _spaceIndex[channel] = (write + 1) % buffer.Length;
         if (channel == 0) Advance(ref _spacePhase, 18 + amount * 34);
         if (amount <= 0.001f) return sample;
-        var carrier = 0.72f + 0.28f * (float)Math.Sin(_spacePhase + channel * 0.6);
-        var distant = delayed * carrier;
-        return Lerp(sample, MathF.Tanh((sample * 0.45f + distant) * 1.2f) * 0.86f, 0.40f + amount * 0.55f);
+        var carrier = (float)Math.Sin(_spacePhase + channel * .6) * .72f + (float)Math.Sin(_spacePhase * 1.97 + 1.2) * .28f;
+        var distant = MathF.Tanh(delayed * carrier * 2.2f);
+        return Lerp(sample, distant * .88f, amount);
     }
 
     private float Cave(float sample, int channel, float amount)
@@ -284,22 +286,28 @@ internal sealed class ExtendedVoiceEffectsProcessor
         buffer[write] = Math.Clamp(sample + wet * (0.15f + _caveTail / 160f), -1, 1);
         _caveIndex[channel] = (write + 1) % buffer.Length;
         if (amount <= 0.001f) return sample;
-        return Math.Clamp(sample * (0.78f - amount * 0.18f) + wet * (0.28f + amount * 0.35f), -1, 1);
+        return Math.Clamp(sample * (1 - amount * .42f) + wet * (.32f + amount * .68f), -1, 1);
     }
 
     private float Reverse(float sample, int channel, float amount)
     {
+        var length = Math.Clamp((int)(_reverseFragment * SampleRate / 1000), 480, ReverseFrames);
         var index = _reverseIndex[channel];
+        if (index >= length)
+        {
+            index = 0;
+            (_reverseRead[channel], _reverseWrite[channel]) = (_reverseWrite[channel], _reverseRead[channel]);
+        }
         _reverseWrite[channel][index] = sample;
-        var reversed = _reverseRead[channel][ReverseFrames - 1 - index];
+        var reversed = _reverseRead[channel][length - 1 - index];
         index++;
-        if (index >= ReverseFrames)
+        if (index >= length)
         {
             index = 0;
             (_reverseRead[channel], _reverseWrite[channel]) = (_reverseWrite[channel], _reverseRead[channel]);
         }
         _reverseIndex[channel] = index;
-        return amount <= 0.001f ? sample : Lerp(sample, reversed, 0.45f + amount * 0.55f);
+        return amount <= 0.001f ? sample : Lerp(sample, reversed, amount);
     }
 
     private float Granular(float sample, int channel, float amount)
@@ -316,7 +324,8 @@ internal sealed class ExtendedVoiceEffectsProcessor
         _granularWrite[channel] = (write + 1) % buffer.Length;
         if (amount <= 0.001f) return sample;
         var window = MathF.Sin(MathF.PI * position / Math.Max(1, grainLength));
-        return Lerp(sample, grain * (0.55f + 0.45f * window), 0.38f + amount * 0.60f);
+        var textured = grain * (.35f + .85f * window);
+        return Lerp(sample, textured, amount);
     }
 
     private float Synth(float sample, int channel, float amount)

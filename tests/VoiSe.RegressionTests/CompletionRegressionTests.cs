@@ -43,8 +43,12 @@ internal static class CompletionRegressionTests
         test("effect catalog has stable unique IDs and every DSP kind", () =>
         {
             Check(VoiceEffectCatalog.All.Count == Enum.GetValues<VoiceEffectKind>().Length, "Missing effect");
-            Check(VoiceEffectCatalog.All.Count == 66 && VoiceEffectCatalog.Extended.Count == 32, "Unexpected effect catalog size");
-            Check(VoiceEffectCatalog.Ids.Distinct().Count() == VoiceEffectCatalog.All.Count, "Duplicate ID");
+            Check(VoiceEffectCatalog.All.Count == 66 && VoiceEffectCatalog.Available.Count == 57 && VoiceEffectCatalog.Extended.Count == 29, "Unexpected effect catalog size");
+            Check(VoiceEffectCatalog.All.Select(effect => effect.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == VoiceEffectCatalog.All.Count, "Duplicate ID");
+            Check(VoiceEffectCatalog.Ids.Distinct(StringComparer.OrdinalIgnoreCase).Count() == VoiceEffectCatalog.Available.Count, "Duplicate available ID");
+            var retired = new[] { "Radio", "Chipmunk", "Giant", "Ghost", "GenderMale", "GenderFemale", "Chopper", "BadConnection", "Cassette" };
+            Check(retired.All(id => !VoiceEffectCatalog.Ids.Contains(id, StringComparer.OrdinalIgnoreCase)), "Retired effect is still advertised");
+            Check(retired.All(id => VoiceEffectCatalog.TryGet(id, out _)), "Retired effect can no longer migrate old presets");
             Check(VoiceEffectCatalog.Get("Pitch").Minimum == -100 && VoiceEffectCatalog.Get("Compressor").Maximum == 200, "Range changed");
             Check((int)VoiceEffectKind.Vocoder == 33 && (int)VoiceEffectKind.Telephone == 34, "Existing effect IDs changed");
             Check(VoiceEffectCatalog.All.All(effect => effect.DefaultValue == 0), "New effects must start at zero");
@@ -56,7 +60,7 @@ internal static class CompletionRegressionTests
         });
         test("extended voice effects are finite audible distinct and persist in settings", () =>
         {
-            var input = new float[12_000];
+            var input = new float[96_000];
             for (var frame = 0; frame < input.Length / 2; frame++)
             {
                 var time = frame / 48_000.0;
@@ -80,7 +84,7 @@ internal static class CompletionRegressionTests
                 Check(output.All(float.IsFinite), descriptor.Id + " produced a non-finite sample");
                 Check(output.All(sample => Math.Abs(sample) <= 1.001f), descriptor.Id + " exceeded the limiter");
                 Check(output.Zip(input, (actual, original) => Math.Abs(actual - original)).Sum() > 0.05, descriptor.Id + " is inaudible");
-                var fingerprint = string.Join(',', Enumerable.Range(0, 48).Select(i => Math.Round(output[1000 + i * 71], 4)));
+                var fingerprint = string.Join(',', Enumerable.Range(0, 48).Select(i => Math.Round(output[60_000 + i * 71], 4)));
                 Check(fingerprints.Add(fingerprint), descriptor.Id + " duplicates another effect");
 
                 var json = JsonSerializer.Serialize(settings);
@@ -111,6 +115,83 @@ internal static class CompletionRegressionTests
             }
             var c = Render(0); var g = Render(7);
             Check(c.Zip(g, (left, right) => Math.Abs(left - right)).Sum() > 1, "Note selection does not affect Auto-Tune");
+        });
+        test("retired effects disappear from modern presets while compatible IDs remain readable", () =>
+        {
+            var preset = new VoicePreset { SchemaVersion = 3, EffectOrder = new() { "Radio", "Pitch", "Cassette", "Robot" },
+                Sliders = new() { ["Radio"] = 80, ["Pitch"] = 4, ["Cassette"] = 90, ["Robot"] = 30 } };
+            var copy = VoicePresetSnapshot.Copy(preset);
+            Check(copy.EffectOrder.SequenceEqual(new[] { "Pitch", "Robot" }), "Retired effects survived preset migration");
+        });
+        test("environment size zero is transparent and low noise effects stay controlled", () =>
+        {
+            var input = Enumerable.Range(0, 48_000).Select(index => .22f * (float)Math.Sin(index * 2 * Math.PI * 211 / 48_000)).ToArray();
+            var environment = new EffectSettings
+            {
+                EffectOrder = new[] { VoiceEffectKind.Environment },
+                ExtendedEffectAmounts = new() { [VoiceEffectKind.Environment] = 1 },
+                EffectParameters = new() { [VoiceEffectCatalog.ParameterKey("Environment", "Size")] = 0 }
+            };
+            var clean = input.ToArray(); new SimpleVoiceProcessor(environment).ProcessInPlace(clean);
+            Check(clean.SequenceEqual(input), "Environment size zero changed or muted the microphone");
+
+            double DeltaRms(VoiceEffectKind kind)
+            {
+                var settings = new EffectSettings { EffectOrder = new[] { kind } };
+                if (kind == VoiceEffectKind.BrokenRadio) settings.BrokenRadioAmount = .01f;
+                else settings.ExtendedEffectAmounts[kind] = .01f;
+                var output = input.ToArray(); new SimpleVoiceProcessor(settings).ProcessInPlace(output);
+                return Math.Sqrt(output.Zip(input, (actual, original) => Math.Pow(actual - original, 2)).Average());
+            }
+            Check(DeltaRms(VoiceEffectKind.BrokenRadio) < .01, "Broken Radio is still excessive at 1%");
+            Check(DeltaRms(VoiceEffectKind.Whisper) < .01, "Whisper is still excessive at 1%");
+        });
+        test("reworked subtle effects and reverse fragments produce a deliberate transformation", () =>
+        {
+            var input = new float[72_000];
+            for (var index = 0; index < input.Length; index++)
+            {
+                var time = index / 48_000.0;
+                input[index] = (float)((.25 + .12 * Math.Sin(time * Math.PI * 5)) *
+                    (.65 * Math.Sin(time * Math.PI * 2 * 173) + .28 * Math.Sin(time * Math.PI * 2 * 617)));
+            }
+            foreach (var kind in new[] { VoiceEffectKind.Formant, VoiceEffectKind.Phaser, VoiceEffectKind.Ensemble,
+                VoiceEffectKind.Granular, VoiceEffectKind.SpectralFreeze, VoiceEffectKind.Mutation })
+            {
+                var settings = new EffectSettings { EffectOrder = new[] { kind } };
+                if (kind == VoiceEffectKind.Formant) settings.FormantShiftSemitones = 9;
+                else if (kind == VoiceEffectKind.Phaser) settings.PhaserAmount = .75f;
+                else settings.ExtendedEffectAmounts[kind] = .75f;
+                var output = input.ToArray(); new SimpleVoiceProcessor(settings).ProcessInPlace(output);
+                var difference = output.Zip(input, (actual, original) => Math.Abs(actual - original)).Average();
+                Check(difference > .01, kind + " is still effectively inaudible");
+            }
+
+            float[] Reverse(float fragment)
+            {
+                var settings = new EffectSettings { EffectOrder = new[] { VoiceEffectKind.Reverse },
+                    ExtendedEffectAmounts = new() { [VoiceEffectKind.Reverse] = 1 },
+                    EffectParameters = new() { [VoiceEffectCatalog.ParameterKey("Reverse", "Fragment")] = fragment } };
+                var output = input.ToArray(); new SimpleVoiceProcessor(settings).ProcessInPlace(output); return output;
+            }
+            var shortFragments = Reverse(20); var longFragments = Reverse(220);
+            Check(shortFragments.Zip(longFragments, (left, right) => Math.Abs(left - right)).Average() > .01, "Reverse fragment control has no audible effect");
+
+            var mutableSettings = new EffectSettings { EffectOrder = new[] { VoiceEffectKind.Reverse },
+                ExtendedEffectAmounts = new() { [VoiceEffectKind.Reverse] = 1 },
+                EffectParameters = new() { [VoiceEffectCatalog.ParameterKey("Reverse", "Fragment")] = 250 } };
+            var mutable = new SimpleVoiceProcessor(mutableSettings); var block = input[..24_000]; mutable.ProcessInPlace(block);
+            mutableSettings.EffectParameters[VoiceEffectCatalog.ParameterKey("Reverse", "Fragment")] = 10;
+            mutable.UpdateSettings(mutableSettings); mutable.ProcessInPlace(block);
+            Check(block.All(float.IsFinite), "Changing Reverse fragment while live corrupted the stream");
+
+            var overdriveSettings = new EffectSettings { EffectOrder = new[] { VoiceEffectKind.Overdrive },
+                ExtendedEffectAmounts = new() { [VoiceEffectKind.Overdrive] = .8f } };
+            var overdrive = input.ToArray(); new SimpleVoiceProcessor(overdriveSettings).ProcessInPlace(overdrive);
+            var inputRms = Math.Sqrt(input.Select(value => (double)value * value).Average());
+            var overdriveRms = Math.Sqrt(overdrive.Select(value => (double)value * value).Average());
+            Check(overdriveRms / inputRms is > .55 and < 1.45, "Overdrive still behaves like a volume booster");
+            Check(overdrive.Zip(input, (actual, original) => Math.Abs(actual - original)).Average() > .01, "Overdrive has no saturation character");
         });
         test("every catalog effect changes the control signal safely", () =>
         {

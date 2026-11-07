@@ -18,7 +18,7 @@ internal sealed class CreativeVoiceEffectsProcessor
     private readonly float[] _vowelLow = new float[Channels]; private readonly float[] _vowelBand = new float[Channels];
     private readonly float[] _wahEnvelope = new float[Channels]; private readonly float[] _wahLow = new float[Channels]; private readonly float[] _wahBand = new float[Channels];
     private readonly float[] _frequencyPrevious = new float[Channels]; private double _frequencyPhase;
-    private readonly float[][] _freeze = Buffers(4096); private readonly int[] _freezeWrite = new int[Channels];
+    private readonly float[][] _freeze = Buffers(48_000); private readonly int[] _freezeWrite = new int[Channels]; private readonly int[] _freezeRead = new int[Channels]; private readonly bool[] _freezeReady = new bool[Channels];
     private readonly float[][] _blur = Buffers(8192); private readonly int[] _blurWrite = new int[Channels];
     private readonly float[][] _glitch = Buffers(8192); private readonly int[] _glitchWrite = new int[Channels]; private readonly int[] _glitchRead = new int[Channels]; private int _glitchRemaining;
     private readonly float[] _codecHeld = new float[Channels]; private int _codecCounter; private int _codecDrop;
@@ -159,8 +159,17 @@ internal sealed class CreativeVoiceEffectsProcessor
 
     private float Freeze(float x, int c, float a, float holdMs)
     {
-        var length = Math.Clamp((int)(holdMs * Rate / 1000), 64, _freeze[c].Length); var w = _freezeWrite[c];
-        var frozen = _freeze[c][(w + length / 2) % length]; _freeze[c][w] = x; _freezeWrite[c] = (w + 1) % length;
+        var length = Math.Clamp((int)(holdMs * Rate / 1000), 480, _freeze[c].Length); var w = _freezeWrite[c];
+        if (!_freezeReady[c])
+        {
+            _freeze[c][w++] = x;
+            if (w >= length) { w = 0; _freezeReady[c] = true; _freezeRead[c] = 0; }
+            _freezeWrite[c] = w;
+            return x;
+        }
+        var read = _freezeRead[c] % length;
+        var frozen = _freeze[c][read];
+        _freezeRead[c] = (read + 1) % length;
         return Mix(x, frozen, a);
     }
 
@@ -198,22 +207,25 @@ internal sealed class CreativeVoiceEffectsProcessor
     {
         var b = _shimmer[c]; var w = _shimmerWrite[c]; var delayed = Read(b, w, 3600); b[w] = Math.Clamp(x + delayed * (.25f + tail / 180f), -1, 1); _shimmerWrite[c] = (w + 1) % b.Length;
         if (c == 0) { _shimmerPhase += (1 - Math.Pow(2, interval / 12)) / 1800; while (_shimmerPhase < 0) _shimmerPhase++; }
-        var raised = Read(b, w, 200 + _shimmerPhase * 1800); return Mix(x, x * .55f + raised * .55f, a);
+        var raised = Read(b, w, 200 + _shimmerPhase * 1800); return Mix(x, Math.Clamp(raised * 1.15f + delayed * .35f, -1, 1), a);
     }
 
     private float Mutation(float x, int c, float a, float motion)
     {
         if (c == 0) { _mutationPhase += 2 * Math.PI * (.12 + motion / 180) / Rate; if (_mutationPhase > Math.PI * 2) _mutationPhase -= Math.PI * 2; }
         var alpha = .015f + .06f * (.5f + .5f * (float)Math.Sin(_mutationPhase)); _mutationLow[c] += alpha * (x - _mutationLow[c]);
-        var y = MathF.Tanh((_mutationLow[c] + (x - _mutationLow[c]) * (.3f + .7f * (float)Math.Abs(Math.Sin(_mutationPhase * .73)))) * 2);
-        return Mix(x, y * .8f, a);
+        var ring = x * (float)Math.Sin(_mutationPhase * (18 + motion * .3));
+        var y = MathF.Tanh((_mutationLow[c] * .65f + (x - _mutationLow[c]) * (.15f + .85f * (float)Math.Abs(Math.Sin(_mutationPhase * .73))) + ring * .65f) * 2.5f);
+        return Mix(x, y * .82f, a);
     }
 
     private float Environment(float x, int c, float a, float room, float size)
     {
+        if (size <= .001f || a <= .001f) return x;
         var b = _environment[c]; var w = _environmentWrite[c]; var scale = .55 + size / 75; var baseDelay = room switch { < .5f => 900, < 1.5f => 1400, < 2.5f => 4200, < 3.5f => 2600, _ => 6800 };
         var t1 = Read(b, w, baseDelay * scale); var t2 = Read(b, w, baseDelay * 1.73 * scale); var t3 = Read(b, w, baseDelay * 2.37 * scale); var wet = t1 * .52f + t2 * .31f + t3 * .22f;
-        b[w] = Math.Clamp(x + wet * (.18f + a * .42f), -1, 1); _environmentWrite[c] = (w + 1) % b.Length; return Mix(x, wet, a);
+        b[w] = Math.Clamp(x + wet * (.15f + a * .35f), -1, 1); _environmentWrite[c] = (w + 1) % b.Length;
+        var roomMix = a * Math.Clamp(size / 100f, 0, 1); return Mix(x, Math.Clamp(x * .42f + wet * .86f, -1, 1), roomMix);
     }
 
     private static float P(float[] values, VoiceEffectKind effect, int slot) => values[(int)effect * ParameterSlots + slot];

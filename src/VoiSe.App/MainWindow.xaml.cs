@@ -7986,7 +7986,7 @@ public sealed partial class MainWindow : Window
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Dynamics", "Gate", "Compressor"));
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Tone", "Pitch", "Formant", "Bass", "Treble", "Telephone", "Nasal", "Hollow", "AutoTune", "Monotone", "VowelMorph", "FrequencyShift"));
         EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Space", "Tremolo", "Echo", "Reverb", "Chorus", "Flanger", "Phaser", "Vibrato", "Doubler", "Ensemble", "Space", "Cave", "Shimmer", "SpectralBlur", "Environment"));
-        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "Radio", "BitCrusher", "Alien", "RingMod", "Chipmunk", "Giant", "Ghost", "Stutter", "Wobbly", "GenderMale", "GenderFemale", "Possessed", "Megaphone", "Helicopter", "Cyborg", "BrokenRadio", "Vocoder", "Underwater", "Whisper", "Overdrive", "Fuzz", "Octaver", "Harmonizer", "Reverse", "Granular", "Synth", "Resonator", "Growl", "VocalFry", "Chopper", "AutoWah", "SpectralFreeze", "Glitch", "BadConnection", "Cassette", "Mutation"));
+        EffectLibraryListView.Items.Add(CreateEffectLibrarySection("Special", "Distortion", "Robot", "BitCrusher", "Alien", "RingMod", "Stutter", "Wobbly", "Possessed", "Megaphone", "Helicopter", "Cyborg", "BrokenRadio", "Vocoder", "Underwater", "Whisper", "Overdrive", "Fuzz", "Octaver", "Harmonizer", "Reverse", "Granular", "Synth", "Resonator", "Growl", "VocalFry", "AutoWah", "SpectralFreeze", "Glitch", "Mutation"));
         ApplyEffectLibraryFilter();
     }
 
